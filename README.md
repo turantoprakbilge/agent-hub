@@ -9,7 +9,7 @@
 **A local-first, self-evolving AI IDE, multi-provider router, and Kaggle-grade agent harness workstation.**
 
 > **Zero cloud lock-in. Zero plaintext `.env` sprawl. Zero AI slop.**  
-> Explore the interactive [**Live Showcase →**](https://turantoprakbilge.github.io/agent-hub/)
+> Explore the interactive [**Live Showcase & All-Model Composite Benchmark (889 Models) →**](https://turantoprakbilge.github.io/agent-hub/#benchmarks)
 
 Built for engineers who already pay for multiple AI subscriptions and gateways (ChatGPT/Codex, Google Gemini/Antigravity, OpenRouter, Vercel AI Gateway, Claude, Grok, Groq) and want **one fast desktop workspace** where models switch instantaneously, agents share live MCP tools, and the environment itself can inspect, test, checkpoint, and upgrade its own codebase.
 

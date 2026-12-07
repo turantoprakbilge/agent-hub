@@ -48,7 +48,7 @@ export const dict = {
     ide_term_run: 'Çalıştır',
     ide_term_clear: 'Temizle',
     ide_term_ph: 'Komut çalıştır (örn: node -v, ls, pytest)…',
-    ide_ai_ph: 'Kod yaz, açık dosyayı sor veya düzenle… (Ctrl+Enter)',
+    ide_ai_ph: 'Kod yaz, açık dosyayı sor veya düzenle… (Enter: gönder · Shift+Enter: yeni satır)',
     tools_heading: 'Araçlar, MCP Sunucuları & Harness Yöneticisi',
     tools_probe_all: '⚡ Tüm MCP’leri Tara',
     tools_search_ph: 'Harness, MCP sunucusu, araç veya CLI ara…',
@@ -65,6 +65,7 @@ export const dict = {
     pg_new: '＋ Yeni sohbet',
     pg_provider: 'Sağlayıcı',
     pg_filter: 'Model ara',
+    pg_free_only: 'Sadece ücretsiz (Free)',
     pg_model: 'Model',
     pg_send: 'Gönder ↗',
     pg_stop: 'Durdur',
@@ -72,6 +73,7 @@ export const dict = {
     disc_desc: 'Canlı AI haberlerini ve çoklu benchmark sıralamalarını takip et.',
     disc_refresh: '↻ Tümünü yenile',
     disc_rankings: 'AI Sıralamaları ve Karma Ortalama',
+    disc_search_ph: 'Model ara (tüm modeller)…',
     disc_news: 'AI haberleri',
     acc_heading: 'Hesaplar, abonelikler ve API anahtarları',
     acc_desc: 'Oturumlarını kontrol et, DPAPI kasasında API anahtarlarını yönet ve bakiyeni doğrula.',
@@ -124,7 +126,7 @@ export const dict = {
     ide_term_run: 'Run',
     ide_term_clear: 'Clear',
     ide_term_ph: 'Run command (e.g. node -v, ls, pytest)…',
-    ide_ai_ph: 'Write code, debug, or ask about the active file… (Ctrl+Enter)',
+    ide_ai_ph: 'Write code, debug, or ask about the active file… (Enter: send · Shift+Enter: newline)',
     tools_heading: 'Tools, MCP Servers & Harness Manager',
     tools_probe_all: '⚡ Probe All MCPs',
     tools_search_ph: 'Search harnesses, MCP servers, tools, or CLIs…',
@@ -141,6 +143,7 @@ export const dict = {
     pg_new: '＋ New chat',
     pg_provider: 'Provider',
     pg_filter: 'Filter models',
+    pg_free_only: 'Free models only',
     pg_model: 'Model',
     pg_send: 'Send ↗',
     pg_stop: 'Stop',
@@ -148,6 +151,7 @@ export const dict = {
     disc_desc: 'Track live AI news headlines and multi-benchmark composite rankings.',
     disc_refresh: '↻ Refresh all',
     disc_rankings: 'AI Leaderboards & Composite Average',
+    disc_search_ph: 'Search models (all entries)…',
     disc_news: 'AI News',
     acc_heading: 'Accounts, Subscriptions & API Keys',
     acc_desc: 'Check OAuth sessions, manage encrypted Windows DPAPI API keys, and verify balances.',
@@ -183,6 +187,7 @@ export function applyTheme(theme = getTheme()) {
     btn.title = clean === 'light' ? t('theme_dark') : t('theme_light');
     btn.setAttribute('aria-label', btn.title);
   }
+  window.dispatchEvent(new CustomEvent('agenthub:themechange', { detail: { theme: clean } }));
 }
 
 export function applyLanguage(lang = getLang()) {

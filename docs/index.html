@@ -74,6 +74,19 @@
     .card p { margin: 0; color: var(--muted); font-size: .92rem; }
     .prob-tag { display: inline-block; font-size: .74rem; font-weight: 650; color: var(--accent); margin-bottom: 8px; }
     pre.cmd { margin: 12px 0 0; padding: 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--code-bg); font-family: ui-monospace, Consolas, monospace; font-size: .84rem; overflow-x: auto; }
+    .bench-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+    .bench-filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .bench-filters input { padding: 7px 11px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: .86rem; min-width: 240px; }
+    .bench-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+    .bench-tab { padding: 6px 11px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); font-size: .82rem; font-weight: 600; cursor: pointer; }
+    .bench-tab[aria-selected='true'] { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+    .bench-wrap { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); overflow: auto; max-height: 520px; }
+    table.bench-table { width: 100%; border-collapse: collapse; font-size: .84rem; }
+    table.bench-table th, table.bench-table td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    table.bench-table th { position: sticky; top: 0; background: var(--surface-2); font-weight: 650; color: var(--muted); z-index: 2; }
+    table.bench-table td.num, table.bench-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .pill-free { display: inline-block; padding: 1px 7px; border-radius: 99px; font-size: .72rem; font-weight: 700; background: color-mix(in srgb, var(--accent), transparent 82%); color: var(--accent); }
+    .bench-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 10px; font-size: .82rem; color: var(--muted); flex-wrap: wrap; }
     footer { border-top: 1px solid var(--border); padding-block: 26px; color: var(--muted); font-size: .86rem; }
     .foot { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
     @media (max-width: 920px) { .hero { grid-template-columns: 1fr; } .links { display: none; } }
@@ -86,6 +99,7 @@
         <a class="brand" href="#"><span class="mark">AH</span><span>Agent Hub Studio</span></a>
         <div class="links">
           <a href="#problems" data-i="nav_prob">Problems Solved</a>
+          <a href="#benchmarks" data-i="nav_bench">Benchmarks (889)</a>
           <a href="#self-control" data-i="nav_self">Self-Evolution</a>
           <a href="#quickstart" data-i="nav_quick">Quick Start</a>
           <a href="https://github.com/turantoprakbilge/agent-hub" target="_blank" rel="noreferrer">GitHub ↗</a>
@@ -164,6 +178,30 @@
       </div>
     </section>
 
+    <section id="benchmarks">
+      <div class="bench-head">
+        <div>
+          <h2 data-i="bench_h2">Composite Benchmark Leaderboard (All 889 Models)</h2>
+          <p class="sub" style="margin-bottom:0" data-i="bench_sub">Normalized composite score across Artificial Analysis, Terminal-Bench 2.0, SWE-bench Verified, and Aider Polyglot — plus full OpenRouter &amp; Vercel model pricing catalog.</p>
+        </div>
+        <div class="bench-filters">
+          <input id="bench-search" type="search" placeholder="Search model, provider or org…" aria-label="Search models">
+          <button type="button" id="bench-free-btn" class="ghost" aria-pressed="false">★ Free ($0)</button>
+        </div>
+      </div>
+      <div id="bench-tabs" class="bench-tabs" role="tablist"></div>
+      <div class="bench-wrap">
+        <table class="bench-table">
+          <thead id="bench-thead"></thead>
+          <tbody id="bench-tbody"><tr><td style="padding:18px;color:var(--muted)">Loading live benchmark snapshot…</td></tr></tbody>
+        </table>
+      </div>
+      <div class="bench-foot">
+        <span id="bench-meta">Syncing snapshot…</span>
+        <button type="button" id="bench-more-btn" class="ghost" hidden>Show all rows</button>
+      </div>
+    </section>
+
     <section id="quickstart">
       <h2 data-i="quick_h2">Clone & Launch in Seconds</h2>
       <p class="sub" data-i="quick_sub">Runs locally on Windows with Node 24, strict localhost session auth, and desktop PWA install.</p>
@@ -212,7 +250,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Start-Agent-Hub.ps1</pre>
 
     const copy = {
       en: {
-        nav_prob: 'Problems Solved', nav_self: 'Self-Evolution', nav_quick: 'Quick Start', cta_repo: 'View Repo ↗',
+        nav_prob: 'Problems Solved', nav_bench: 'Benchmarks (889)', nav_self: 'Self-Evolution', nav_quick: 'Quick Start', cta_repo: 'View Repo ↗',
+        bench_h2: 'Composite Benchmark Leaderboard (All 889 Models)',
+        bench_sub: 'Normalized composite score across Artificial Analysis, Terminal-Bench 2.0, SWE-bench Verified, and Aider Polyglot — plus full OpenRouter & Vercel model pricing catalog.',
         kicker: 'Local-First AI Engineering Workstation',
         h1: 'One Workspace. Every Model. Self-Evolving Control.',
         lead: 'Stop switching across six disconnected CLI tools, browser tabs, and plaintext API files. Agent Hub brings Codex OAuth, Google Gemini/Antigravity, OpenRouter, Vercel AI Gateway, Kaggle harnesses, and 8 MCP servers into a single desktop IDE that can inspect, test, checkpoint, and upgrade itself.',
@@ -226,7 +266,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Start-Agent-Hub.ps1</pre>
         quick_h2: 'Clone & Launch in Seconds', quick_sub: 'Runs locally on Windows with Node 24, strict localhost session auth, and desktop PWA install.'
       },
       tr: {
-        nav_prob: 'Çözdüğü Sorunlar', nav_self: 'Öz-Yönetim', nav_quick: 'Kurulum', cta_repo: 'GitHub’a Git ↗',
+        nav_prob: 'Çözdüğü Sorunlar', nav_bench: 'Benchmark (889)', nav_self: 'Öz-Yönetim', nav_quick: 'Kurulum', cta_repo: 'GitHub’a Git ↗',
+        bench_h2: 'Karma Benchmark Sıralaması (Tüm 889 Model)',
+        bench_sub: 'Artificial Analysis, Terminal-Bench 2.0, SWE-bench Verified ve Aider Polyglot birleşik skoru — OpenRouter ve Vercel fiyat/hız kataloğu ile.',
         kicker: 'Yerel Öncelikli AI Mühendislik İstasyonu',
         h1: 'Tek Çalışma Alanı. Tüm Modeller. Kendi Kendini Yöneten IDE.',
         lead: 'Altı farklı terminal, tarayıcı sekmesi ve düz metin API dosyaları arasında kaybolmayın. Agent Hub; Codex OAuth, Gemini/Antigravity, OpenRouter, Vercel Gateway, Kaggle harness motorlarını ve 8 MCP sunucusunu kendini test edip geliştirebilen tek masaüstü IDE’de birleştirir.',
@@ -274,6 +316,127 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Start-Agent-Hub.ps1</pre>
     setLang(lang);
     document.getElementById('theme-btn').addEventListener('click', () => setTheme(theme === 'light' ? 'dark' : 'light'));
     document.getElementById('lang-btn').addEventListener('click', () => setLang(lang === 'en' ? 'tr' : 'en'));
+
+    // Composite & All-Model Benchmark Viewer
+    let benchData = null;
+    let benchTab = 'average';
+    let benchFreeOnly = false;
+    let benchShowAll = false;
+    const fmt = (v, suffix = '') => (v === null || v === undefined ? '—' : `${v}${suffix}`);
+    const fmtPrice = v => (v === null || v === undefined ? '—' : (v === 0 ? 'FREE' : `$${v < 0.1 ? v.toFixed(3) : Number(v).toFixed(2)}`));
+
+    function renderBench() {
+      if (!benchData) return;
+      const tabsEl = document.getElementById('bench-tabs');
+      const thead = document.getElementById('bench-thead');
+      const tbody = document.getElementById('bench-tbody');
+      const meta = document.getElementById('bench-meta');
+      const moreBtn = document.getElementById('bench-more-btn');
+      const q = (document.getElementById('bench-search').value || '').trim().toLowerCase();
+      const lb = benchData.leaderboards || {};
+      const defs = [
+        ['average', `Karma (${(lb.average || []).length})`],
+        ['swe', `Software Eng (${(lb.swe || []).length})`],
+        ['speed', `Speed tok/s (${(lb.speed || []).length})`],
+        ['cost', `Cost / Free (${(lb.cost || []).length})`],
+        ['aa', `Artificial Analysis (${(lb.aa || []).length})`],
+        ['tbench', `Terminal-Bench 2.0 (${(lb.tbench || []).length})`],
+        ['swebench', `SWE-bench (${(lb.swebench || []).length})`],
+        ['aider', `Aider (${(lb.aider || []).length})`],
+        ['all', `All Models (${(lb.all || []).length})`],
+      ];
+      tabsEl.replaceChildren(...defs.map(([id, label]) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'bench-tab';
+        b.textContent = label;
+        b.setAttribute('aria-selected', String(benchTab === id));
+        b.addEventListener('click', () => { benchTab = id; benchShowAll = false; renderBench(); });
+        return b;
+      }));
+
+      const rows = (lb[benchTab] || []).filter(r => {
+        if (benchFreeOnly && !(r.isFree || r.priceOut === 0)) return false;
+        if (!q) return true;
+        return `${r.name || ''} ${r.id || ''} ${r.org || ''} ${r.agent || ''} ${(r.sources || []).join(' ')}`.toLowerCase().includes(q);
+      });
+
+      const colsMap = {
+        average: ['#', 'Model', 'Composite', 'AA', 'TB 2.0', 'SWE', 'Aider', 'Speed', 'Out $/1M', 'Src'],
+        swe: ['#', 'Model', 'SWE Score', 'FrontierCode', 'TB 2.0', 'SWE-bench', 'Aider', 'Speed', 'Out $/1M'],
+        speed: ['#', 'Model', 'Org', 'Speed', 'TTFT', 'AA Index', 'Coding', 'Out $/1M'],
+        cost: ['#', 'Model', 'Provider / Source', 'Out $/1M', 'In $/1M', 'Index', 'Speed'],
+        all: ['#', 'Model', 'Org / ID', 'Index', 'Coding', 'Speed', 'Out $/1M', 'Sources'],
+      };
+      const cols = colsMap[benchTab] || ['#', 'Model / Agent', 'Score', 'Info'];
+      thead.replaceChildren();
+      const hr = thead.insertRow();
+      cols.forEach((c, idx) => {
+        const th = document.createElement('th');
+        th.textContent = c;
+        if (idx >= 2 && cols.length > 4) th.className = 'num';
+        hr.append(th);
+      });
+
+      const visible = benchShowAll || q ? rows : rows.slice(0, 60);
+      tbody.replaceChildren();
+      visible.forEach((r, i) => {
+        const tr = tbody.insertRow();
+        const add = (txt, num = false, badge = false) => {
+          const td = tr.insertCell();
+          if (num) td.className = 'num';
+          if (badge && txt === 'FREE') {
+            const sp = document.createElement('span');
+            sp.className = 'pill-free';
+            sp.textContent = 'FREE';
+            td.append(sp);
+          } else td.textContent = String(txt);
+        };
+        add(i + 1);
+        add(r.name || r.id || '—');
+        if (benchTab === 'average') {
+          add(fmt(r.normalized), true); add(fmt(r.aa), true); add(fmt(r.tbench), true);
+          add(fmt(r.swebench), true); add(fmt(r.aider), true);
+          add(r.speed ? `${r.speed} t/s` : '—', true);
+          add(fmtPrice(r.priceOut), true, true);
+          add(`${r.coverage || 1}/4`, true);
+        } else if (benchTab === 'swe') {
+          add(fmt(r.sweScore), true); add(fmt(r.frontierCode, '%'), true); add(fmt(r.tbench, '%'), true);
+          add(fmt(r.swebench, '%'), true); add(fmt(r.aider, '%'), true);
+          add(r.speed ? `${r.speed} t/s` : '—', true); add(fmtPrice(r.priceOut), true, true);
+        } else if (benchTab === 'speed') {
+          add(r.org || '—'); add(r.speed ? `${r.speed} t/s` : '—', true); add(r.ttft ? `${r.ttft}s` : '—', true);
+          add(fmt(r.score), true); add(fmt(r.coding, '%'), true); add(fmtPrice(r.priceOut), true, true);
+        } else if (benchTab === 'cost') {
+          add(r.org || (r.sources || []).join(', ') || '—');
+          add(fmtPrice(r.priceOut), true, true); add(fmtPrice(r.priceIn), true, true);
+          add(fmt(r.score), true); add(r.speed ? `${r.speed} t/s` : '—', true);
+        } else if (benchTab === 'all') {
+          add(r.org || r.id || '—');
+          add(fmt(r.score), true); add(fmt(r.coding, '%'), true);
+          add(r.speed ? `${r.speed} t/s` : '—', true); add(fmtPrice(r.priceOut), true, true);
+          add((r.sources || []).join(' · ') || '—');
+        } else {
+          add(fmt(r.score, benchTab === 'aa' ? '' : '%'), true);
+          add(r.org || r.agent || r.cost || r.date || '—');
+        }
+      });
+      meta.textContent = `${visible.length} / ${rows.length} models shown · Crawled snapshot: ${benchData.updatedAt.slice(0, 10)}`;
+      moreBtn.hidden = benchShowAll || rows.length <= 60;
+      moreBtn.textContent = `Show all ${rows.length} models`;
+    }
+
+    document.getElementById('bench-search').addEventListener('input', renderBench);
+    document.getElementById('bench-free-btn').addEventListener('click', e => {
+      benchFreeOnly = !benchFreeOnly;
+      e.currentTarget.setAttribute('aria-pressed', String(benchFreeOnly));
+      renderBench();
+    });
+    document.getElementById('bench-more-btn').addEventListener('click', () => { benchShowAll = true; renderBench(); });
+
+    fetch('./benchmarks.json').then(r => r.json()).then(d => { benchData = d; renderBench(); }).catch(() => {
+      document.getElementById('bench-meta').textContent = 'Run locally or host via HTTP to load benchmarks.json.';
+    });
   </script>
 </body>
 </html>

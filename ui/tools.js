@@ -124,6 +124,35 @@ function renderEnginesAndSkills() {
   }
 }
 
+function sampleFromSchema(schema, keyName = '', depth = 0) {
+  if (!schema || depth > 3) return {};
+  const rawType = Array.isArray(schema.type)
+    ? schema.type.find(t => t !== 'null') || schema.type[0]
+    : (schema.type || (schema.properties ? 'object' : 'string'));
+
+  if (rawType === 'object' || schema.properties) {
+    const props = schema.properties || {};
+    const req = new Set(Array.isArray(schema.required) ? schema.required : []);
+    const out = {};
+    for (const [k, sub] of Object.entries(props)) {
+      // Skip protobuf-style presence/nullable helper fields unless explicitly required
+      if (!req.has(k) && (/^has[A-Z]/.test(k) || /Nullable$/.test(k))) continue;
+      if (req.has(k) || depth === 0 || Object.keys(props).length <= 6 || /name|query|slug|id|pageSize|competition|dataset|model/i.test(k)) {
+        out[k] = sampleFromSchema(sub, k, depth + 1);
+      }
+    }
+    return out;
+  }
+  if (rawType === 'array') return [];
+  if (rawType === 'integer' || rawType === 'number') {
+    if (/pageSize|limit|top/i.test(keyName)) return 20;
+    return 0;
+  }
+  if (rawType === 'boolean') return false;
+  if (/competitionName/i.test(keyName)) return 'titanic';
+  return '';
+}
+
 function showInspector(serverId, tool) {
   selectedTool = { serverId, tool };
   const box = get('mcp-inspector');
@@ -131,10 +160,10 @@ function showInspector(serverId, tool) {
   get('mcp-insp-title').textContent = `${serverId} → ${tool.name}`;
   get('mcp-insp-desc').textContent = tool.description || 'Açıklama yok.';
   get('mcp-insp-schema').textContent = JSON.stringify(tool.inputSchema || {}, null, 2);
-  const exampleArgs = {};
-  for (const req of tool.inputSchema?.required || []) exampleArgs[req] = '';
+  const exampleArgs = sampleFromSchema(tool.inputSchema || { type: 'object', properties: {} });
   get('mcp-insp-args').value = JSON.stringify(exampleArgs, null, 2);
   get('mcp-insp-result').textContent = '';
+  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 function renderMcpGrid() {
@@ -342,7 +371,7 @@ function wireToolsEvents() {
         args,
         workspace: activeWorkspace(),
       });
-      resultEl.textContent = res.text;
+      resultEl.textContent = res.ok === false ? `⚠️ MCP Hatası:\n${res.text}` : res.text;
     } catch (err) {
       resultEl.textContent = `Hata: ${err.message}`;
     } finally {

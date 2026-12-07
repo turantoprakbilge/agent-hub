@@ -53,6 +53,17 @@ const gatewayMap = {
 
 const validModel = /^[a-zA-Z0-9._:/-]{1,160}$/;
 const modelCache = new Map();
+let capacityCache = null;
+
+function isFreeModel(model) {
+  const id = typeof model?.id === 'string' ? model.id : '';
+  if (/:free$/i.test(id) || /-free(?:$|-|:)/i.test(id)) return true;
+  const inVal = model?.pricing?.prompt ?? model?.pricing?.input ?? model?.input ?? null;
+  const outVal = model?.pricing?.completion ?? model?.pricing?.output ?? model?.output ?? null;
+  const inNum = inVal === null || inVal === '' ? NaN : Number(inVal);
+  const outNum = outVal === null || outVal === '' ? NaN : Number(outVal);
+  return Number.isFinite(inNum) && inNum === 0 && Number.isFinite(outNum) && outNum === 0;
+}
 
 function gateway(id) {
   if (!Object.hasOwn(gatewayMap, id)) throw new Error('Bilinmeyen API sağlayıcısı.');
@@ -118,6 +129,7 @@ export async function saveGatewayKey(id, key) {
   if (typeof key !== 'string' || !/^[\x21-\x7e]{12,512}$/.test(key.trim())) throw new Error('Geçerli bir API anahtarı gir.');
   await vault('Protect', id, key.trim());
   modelCache.delete(id);
+  capacityCache = null;
   return gatewayStatus();
 }
 
@@ -125,6 +137,7 @@ export async function deleteGatewayKey(id) {
   gateway(id);
   await vault('Delete', id);
   modelCache.delete(id);
+  capacityCache = null;
   return gatewayStatus();
 }
 
@@ -203,14 +216,160 @@ export async function listModels(id) {
   if (!Array.isArray(body.data)) throw new Error('Model kataloğunun biçimi değişti.');
   const models = body.data.filter(model => typeof model?.id === 'string' && validModel.test(model.id)
     && (!Array.isArray(model.architecture?.output_modalities) || model.architecture.output_modalities.includes('text'))
-    && (!model.type || model.type === 'language')).map(model => ({
-    id: model.id, name: typeof model.name === 'string' ? model.name : model.id,
-    input: model.pricing?.prompt ?? model.pricing?.input ?? null,
-    output: model.pricing?.completion ?? model.pricing?.output ?? null,
-    context: model.context_length ?? null,
-  })).sort((a, b) => a.name.localeCompare(b.name));
+    && (!model.type || model.type === 'language')).map(model => {
+    const inVal = model.pricing?.prompt ?? model.pricing?.input ?? null;
+    const outVal = model.pricing?.completion ?? model.pricing?.output ?? null;
+    const inNum = inVal === null || inVal === '' ? NaN : Number(inVal);
+    const outNum = outVal === null || outVal === '' ? NaN : Number(outVal);
+    const priceIn1M = Number.isFinite(inNum) ? Number((inNum * 1e6).toFixed(4)) : null;
+    const priceOut1M = Number.isFinite(outNum) ? Number((outNum * 1e6).toFixed(4)) : null;
+    const free = isFreeModel(model);
+    const isBudget5 = free || (priceOut1M !== null && priceOut1M <= 5 && (priceIn1M === null || priceIn1M <= 2));
+    return {
+      id: model.id, name: typeof model.name === 'string' ? model.name : model.id,
+      input: inVal,
+      output: outVal,
+      priceIn1M,
+      priceOut1M,
+      context: model.context_length ?? null,
+      isFree: free,
+      isBudget5,
+    };
+  }).sort((a, b) => a.name.localeCompare(b.name));
   modelCache.set(id, { models, timestamp: Date.now() });
   return models;
+}
+
+async function fetchOpenRouterCapacity(key, freeCount, budget5Count) {
+  try {
+    const [keyRes, credRes] = await Promise.all([
+      fetch('https://openrouter.ai/api/v1/key', {
+        headers: { Authorization: `Bearer ${key}` },
+        redirect: 'error', signal: AbortSignal.timeout(8000),
+      }),
+      fetch('https://openrouter.ai/api/v1/credits', {
+        headers: { Authorization: `Bearer ${key}` },
+        redirect: 'error', signal: AbortSignal.timeout(8000),
+      }).catch(() => null),
+    ]);
+    if (!keyRes.ok) {
+      return {
+        id: 'openrouter', name: 'OpenRouter', kind: 'api', ready: false, status: 'error',
+        remaining: null, limit: null, used: null, pct: null, unit: 'USD', freeCount, budget5Count,
+        detail: `Doğrulama hatası (HTTP ${keyRes.status})`,
+      };
+    }
+    const keyBody = await keyRes.json().catch(() => ({}));
+    const d = keyBody?.data || {};
+    const credBody = credRes && credRes.ok ? await credRes.json().catch(() => ({})) : {};
+    const cd = credBody?.data || {};
+
+    const totalCredits = Number.isFinite(Number(cd.total_credits)) ? Number(cd.total_credits) : null;
+    const totalUsage = Number.isFinite(Number(cd.total_usage)) ? Number(cd.total_usage) : null;
+    const keyUsage = Number.isFinite(Number(d.usage)) ? Number(d.usage) : null;
+    const keyLimit = d.limit !== null && d.limit !== undefined && Number.isFinite(Number(d.limit)) ? Number(d.limit) : null;
+    const keyRem = d.limit_remaining !== null && d.limit_remaining !== undefined && Number.isFinite(Number(d.limit_remaining)) ? Number(d.limit_remaining) : null;
+
+    const credRem = totalCredits !== null && totalUsage !== null ? Math.max(0, totalCredits - totalUsage) : null;
+    const remaining = keyRem ?? credRem ?? (keyLimit !== null && keyUsage !== null ? Math.max(0, keyLimit - keyUsage) : null);
+    const limit = keyLimit ?? totalCredits;
+    const used = keyUsage ?? totalUsage;
+    const pct = limit && limit > 0 && remaining !== null ? Math.max(0, Math.min(100, Math.round((remaining / limit) * 100))) : null;
+
+    let detail = '';
+    if (remaining !== null && limit !== null) detail = `$${remaining.toFixed(2)} / $${limit.toFixed(2)} kalan`;
+    else if (remaining !== null) detail = `$${remaining.toFixed(2)} kredi kalan`;
+    else if (used !== null) detail = `Kullanılan: $${used.toFixed(3)}${d.is_free_tier ? ' · Ücretsiz katman' : ''}`;
+    else detail = d.is_free_tier ? 'Ücretsiz katman aktif' : 'Anahtar aktif';
+
+    return {
+      id: 'openrouter', name: 'OpenRouter', kind: 'api', ready: true, status: 'live',
+      remaining, limit, used, pct, unit: 'USD', isFreeTier: Boolean(d.is_free_tier), freeCount, budget5Count, detail,
+    };
+  } catch {
+    return {
+      id: 'openrouter', name: 'OpenRouter', kind: 'api', ready: true, status: 'degraded',
+      remaining: null, limit: null, used: null, pct: null, unit: 'USD', freeCount, budget5Count,
+      detail: 'Bakiye şu an okunamadı',
+    };
+  }
+}
+
+async function fetchVercelCapacity(key, freeCount, budget5Count) {
+  try {
+    const res = await fetch(gatewayMap.vercel.creditsUrl, {
+      headers: { Authorization: `Bearer ${key}` },
+      redirect: 'error', signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) {
+      return {
+        id: 'vercel', name: 'Vercel AI Gateway', kind: 'api', ready: false, status: 'error',
+        remaining: null, limit: null, used: null, pct: null, unit: 'USD', freeCount, budget5Count,
+        detail: `Doğrulama hatası (HTTP ${res.status})`,
+      };
+    }
+    const body = await res.json().catch(() => ({}));
+    const balance = Number.isFinite(Number(body.balance)) ? Number(body.balance) : null;
+    const used = Number.isFinite(Number(body.total_used)) ? Number(body.total_used) : null;
+    const limit = balance !== null && used !== null ? balance + used : null;
+    const pct = limit && limit > 0 && balance !== null ? Math.max(0, Math.min(100, Math.round((balance / limit) * 100))) : null;
+    const detail = balance !== null
+      ? `$${balance.toFixed(2)} kalan${used !== null ? ` · $${used.toFixed(2)} harcandı` : ''}`
+      : 'Anahtar aktif';
+    return {
+      id: 'vercel', name: 'Vercel AI Gateway', kind: 'api', ready: true, status: 'live',
+      remaining: balance, limit, used, pct, unit: 'USD', freeCount, budget5Count, detail,
+    };
+  } catch {
+    return {
+      id: 'vercel', name: 'Vercel AI Gateway', kind: 'api', ready: true, status: 'degraded',
+      remaining: null, limit: null, used: null, pct: null, unit: 'USD', freeCount, budget5Count,
+      detail: 'Kredi şu an okunamadı',
+    };
+  }
+}
+
+/** Collect live remaining credits, free-tier info, and readiness for all API gateways. */
+export async function gatewayCapacity(force = false) {
+  if (!force && capacityCache && Date.now() - capacityCache.ts < 25000) return capacityCache.items;
+  const statuses = await gatewayStatus();
+  const items = await Promise.all(Object.values(statuses).map(async gw => {
+    let freeCount = 0;
+    let budget5Count = 0;
+    let totalCount = null;
+    if (gw.hasKey || gw.id === 'openrouter' || gw.id === 'vercel') {
+      try {
+        const models = await listModels(gw.id);
+        totalCount = models.length;
+        freeCount = models.filter(m => m.isFree).length;
+        budget5Count = models.filter(m => m.isBudget5).length;
+      } catch {}
+    }
+
+    if (!gw.hasKey) {
+      const hintParts = [];
+      if (freeCount) hintParts.push(`${freeCount} ücretsiz`);
+      if (budget5Count) hintParts.push(`${budget5Count} ≤$5`);
+      return {
+        id: gw.id, name: gw.name, kind: 'api', ready: false, status: 'no_key',
+        remaining: null, limit: null, used: null, pct: null, unit: 'USD', freeCount, budget5Count,
+        detail: hintParts.length ? `Anahtar yok · ${hintParts.join(' · ')}` : 'Anahtar kayıtlı değil',
+      };
+    }
+
+    const key = await keyFor(gw.id);
+    if (gw.id === 'openrouter') return fetchOpenRouterCapacity(key, freeCount, budget5Count);
+    if (gw.id === 'vercel') return fetchVercelCapacity(key, freeCount, budget5Count);
+
+    return {
+      id: gw.id, name: gw.name, kind: 'api', ready: true, status: 'ready',
+      remaining: null, limit: null, used: null, pct: 100, unit: 'KEY', freeCount, budget5Count,
+      detail: totalCount !== null ? `Aktif · ${totalCount} model (${gw.masked})` : `Anahtar aktif (${gw.masked})`,
+    };
+  }));
+
+  capacityCache = { ts: Date.now(), items };
+  return items;
 }
 
 export async function streamChat(body, res) {

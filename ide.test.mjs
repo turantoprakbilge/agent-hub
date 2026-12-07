@@ -11,8 +11,10 @@ import {
   resolveWorkspacePath,
   runTerminalCommand,
   searchFiles,
+  unifiedCapacity,
   writeWorkspaceFile,
 } from './ide.mjs';
+import { closePtySession, createPtySession, ptyAvailable, writePtySession } from './pty.mjs';
 
 const agentHubRoot = 'C:\\Users\\turan\\AgentHub';
 
@@ -71,8 +73,23 @@ assert.ok(codexP.models.length >= 1, 'codex-cli models loaded');
 assert.equal(agyP.ready, true, 'agy-cli must be ready');
 assert.ok(agyP.models.length >= 4, 'agy-cli models loaded');
 
+const orProv = unified.providers.find(p => p.id === 'openrouter');
+assert.ok(orProv.models.some(m => m.isFree === true), 'openrouter exposes free models');
+
+// 7. Interactive ConPTY session + live unified capacity
+assert.equal(ptyAvailable(), true, 'ConPTY node-pty must be available');
+const ptySession = await createPtySession(agentHubRoot, 90, 20);
+assert.ok(ptySession.id && ptySession.backend === 'conpty', 'ConPTY session created');
+writePtySession(ptySession.id, 'exit\r');
+closePtySession(ptySession.id);
+
+const cap = await unifiedCapacity(true);
+assert.ok(Array.isArray(cap.items) && cap.items.length >= 8, 'unified capacity includes CLI + gateways');
+assert.ok(cap.items.some(i => i.id === 'openrouter' && i.freeCount > 0), 'openrouter freeCount tracked in capacity');
+
 console.log(JSON.stringify({
   ok: true,
   workspacesCount: wsList.workspaces.length,
-  providers: unified.providers.map(p => ({ id: p.id, kind: p.kind, ready: p.ready, modelsCount: p.models.length })),
+  providers: unified.providers.map(p => ({ id: p.id, kind: p.kind, ready: p.ready, modelsCount: p.models.length, freeCount: p.models.filter(m => m.isFree).length })),
+  capacityItems: cap.items.map(i => ({ id: i.id, ready: i.ready, detail: i.detail })),
 }, null, 2));

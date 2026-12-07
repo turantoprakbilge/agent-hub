@@ -4,7 +4,7 @@ import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { gatewayStatus, listModels, streamChat } from './gateways.mjs';
+import { gatewayCapacity, gatewayStatus, listModels, streamChat } from './gateways.mjs';
 
 const run = promisify(execFile);
 const root = dirname(fileURLToPath(import.meta.url));
@@ -211,6 +211,18 @@ export function runTerminalCommand(workspaceRoot, command) {
       if (typeof command !== 'string' || !command.trim() || command.length > 2000) {
         throw new Error('Geçerli bir terminal komutu gir.');
       }
+      const trimmed = command.trim();
+      if (/^(?:codex|claude|opencode)(?:\s+login)?$/i.test(trimmed)) {
+        return resolvePromise({
+          ok: false,
+          exitCode: 1,
+          stdout: '',
+          stderr: `"${trimmed}" etkileşimli bir TTY terminali gerektirir. Terminal başlığındaki "↻" (ConPTY) oturumunu yenileyin veya "codex exec \\"isteğiniz\\"" / Hesaplar sekmesini kullanın.`,
+          durationMs: 0,
+          cwd: ws,
+          truncated: false,
+        });
+      }
       const started = Date.now();
       const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], {
         cwd: ws,
@@ -356,6 +368,141 @@ export async function listUnifiedProviders(force = false) {
   }));
 
   return { providers: [...entries, ...gwModels] };
+}
+
+async function readCodexRateLimits() {
+  const sessionsRoot = join(home, '.codex', 'sessions');
+  if (!existsSync(sessionsRoot)) return null;
+  const found = [];
+  async function scan(dir, depth) {
+    if (depth > 4) return;
+    const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) await scan(full, depth + 1);
+      else if (entry.isFile() && entry.name.endsWith('.jsonl')) {
+        const info = await stat(full).catch(() => null);
+        if (info) found.push({ path: full, mtimeMs: info.mtimeMs });
+      }
+    }
+  }
+  await scan(sessionsRoot, 0);
+  found.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  for (const file of found.slice(0, 4)) {
+    try {
+      const text = await readFile(file.path, 'utf8');
+      const lines = text.split(/\r?\n/);
+      for (let i = lines.length - 1; i >= 0; i--) {
+        if (!lines[i].includes('rate_limits')) continue;
+        const parsed = JSON.parse(lines[i]);
+        const rl = parsed?.payload?.rate_limits || parsed?.rate_limits;
+        if (rl?.primary || rl?.secondary) return rl;
+      }
+    } catch {}
+  }
+  return null;
+}
+
+function calcWindowRemaining(win) {
+  if (!win || !Number.isFinite(Number(win.used_percent))) return null;
+  const nowSec = Date.now() / 1000;
+  if (win.resets_at && nowSec > Number(win.resets_at)) return 100;
+  return Math.max(0, Math.min(100, Math.round(100 - Number(win.used_percent))));
+}
+
+let agyUsageCache = null;
+
+async function readAgyUsage() {
+  if (agyUsageCache && Date.now() - agyUsageCache.ts < 60000) return agyUsageCache.data;
+  if (!existsSync(agyExe)) return null;
+  try {
+    const { stdout } = await run(agyExe, ['usage', '--json'], { windowsHide: true, timeout: 10000, cwd: root });
+    const parsed = JSON.parse(stdout);
+    const buckets = parsed?.command?.data?.groups?.[0]?.buckets || [];
+    const b5 = buckets.find(b => b.window === '5h');
+    const bw = buckets.find(b => b.window === 'weekly');
+    const fiveH = b5 && typeof b5.remaining_fraction === 'number' ? Math.round(b5.remaining_fraction * 100) : null;
+    const weekly = bw && typeof bw.remaining_fraction === 'number' ? Math.round(bw.remaining_fraction * 100) : null;
+    const data = { fiveH, weekly, resetTime: b5?.reset_time || bw?.reset_time || null };
+    agyUsageCache = { ts: Date.now(), data };
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+/** Return unified live capacity, credits, and quota telemetry across CLI OAuth + API gateways. */
+export async function unifiedCapacity(force = false) {
+  if (!cliCatalogCache || force || Date.now() - cliCatalogCache.ts > 120000) {
+    const [codexCli, agyCli] = await Promise.all([readCodexCliModels(), readAgyCliModels()]);
+    cliCatalogCache = { ts: Date.now(), codexCli, agyCli };
+  }
+  if (force) agyUsageCache = null;
+  const [codexLimits, agyUsage, gwItems] = await Promise.all([
+    readCodexRateLimits().catch(() => null),
+    readAgyUsage(),
+    gatewayCapacity(force),
+  ]);
+
+  const codexReady = cliCatalogCache.codexCli.available;
+  const primRem = calcWindowRemaining(codexLimits?.primary);
+  const secRem = calcWindowRemaining(codexLimits?.secondary);
+  const plan = codexLimits?.plan_type ? String(codexLimits.plan_type).toUpperCase() : '';
+  const resetsAt = codexLimits?.primary?.resets_at ? new Date(codexLimits.primary.resets_at * 1000).toISOString() : null;
+  let codexDetail = codexReady ? 'ChatGPT OAuth aktif' : 'Oturum kapalı';
+  if (codexReady && primRem !== null) {
+    codexDetail = `5s: %${primRem} kalan${secRem !== null ? ` · 7g: %${secRem}` : ''}${plan ? ` (${plan})` : ''}`;
+  }
+
+  const agyReady = cliCatalogCache.agyCli.available;
+  const agy5h = agyUsage?.fiveH ?? null;
+  const agyW = agyUsage?.weekly ?? null;
+  let agyDetail = agyReady ? `OAuth Aktif · ${cliCatalogCache.agyCli.models.length} model` : 'Antigravity oturumu kapalı';
+  if (agyReady && (agy5h !== null || agyW !== null)) {
+    const parts = [];
+    if (agy5h !== null) parts.push(`5s: %${agy5h} kalan`);
+    if (agyW !== null) parts.push(`7g: %${agyW}`);
+    agyDetail = `${parts.join(' · ')} (${cliCatalogCache.agyCli.models.length} model)`;
+  }
+  const agyPct = agy5h !== null ? agy5h : (agyReady ? 100 : 0);
+
+  const cliItems = [
+    {
+      id: 'codex-cli',
+      name: 'Codex CLI',
+      kind: 'cli',
+      ready: codexReady,
+      status: codexReady ? (primRem !== null && primRem <= 10 ? 'low' : 'live') : 'offline',
+      remaining: primRem,
+      limit: primRem !== null ? 100 : null,
+      used: primRem !== null ? 100 - primRem : null,
+      pct: primRem !== null ? primRem : (codexReady ? 100 : 0),
+      unit: '%',
+      resetsAt,
+      freeCount: 0,
+      detail: codexDetail,
+    },
+    {
+      id: 'agy-cli',
+      name: 'Antigravity / Gemini',
+      kind: 'cli',
+      ready: agyReady,
+      status: agyReady ? (agy5h !== null && agy5h <= 10 ? 'low' : 'live') : 'offline',
+      remaining: agy5h,
+      limit: agy5h !== null ? 100 : null,
+      used: agy5h !== null ? 100 - agy5h : null,
+      pct: agyPct,
+      unit: '%',
+      resetsAt: agyUsage?.resetTime || null,
+      freeCount: 0,
+      detail: agyDetail,
+    },
+  ];
+
+  return {
+    updatedAt: new Date().toISOString(),
+    items: [...cliItems, ...gwItems],
+  };
 }
 
 function buildCliPrompt(messages, workspaceRoot, activeFile, selection) {

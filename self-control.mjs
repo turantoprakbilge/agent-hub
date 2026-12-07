@@ -83,7 +83,7 @@ export async function selfDiff() {
 export async function runSelfTests() {
   const started = Date.now();
   const syntaxTargets = [
-    'server.mjs', 'gateways.mjs', 'discover.mjs', 'ide.mjs', 'mcp-bridge.mjs', 'harness.mjs', 'self-control.mjs',
+    'server.mjs', 'gateways.mjs', 'discover.mjs', 'ide.mjs', 'pty.mjs', 'mcp-bridge.mjs', 'harness.mjs', 'self-control.mjs',
     'ui/app.js', 'ui/studio.js', 'ui/ide.js', 'ui/tools.js', 'ui/logos.js', 'ui/i18n.js',
   ].filter(rel => existsSync(join(root, rel)));
 

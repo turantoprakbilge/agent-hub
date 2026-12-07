@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/studio.css">
   <link rel="stylesheet" href="/ide.css">
+  <link rel="stylesheet" href="/vendor/xterm.css">
   <script type="module" src="/app.js"></script>
   <script type="module" src="/studio.js"></script>
   <script type="module" src="/ide.js"></script>
@@ -23,6 +24,27 @@
     <a class="brand" href="#workspace"><img class="brand-logo" src="/icon-192.png" alt="" width="34" height="34"><span>Agent Hub<span class="brand-detail">Studio</span></span></a>
     <nav aria-label="Bölümler"><a href="#workspace" aria-current="page" data-i18n="nav_workspace">Workspace IDE</a><a href="#tools" data-i18n="nav_tools">Araçlar &amp; MCP</a><a href="#agents" data-i18n="nav_agents">Ajanlar</a><a href="#playground" data-i18n="nav_playground">Playground</a><a href="#discover" data-i18n="nav_discover">Keşfet</a><a href="#accounts" data-i18n="nav_accounts">Hesaplar</a></nav>
     <div class="header-right">
+      <div id="capacity-wrap" class="cap-wrap">
+        <button id="capacity-pill" type="button" class="ghost hdr-pill cap-pill" aria-expanded="false" title="Canlı kapasite ve kredi takibi (30 sn otomatik yenileme)">
+          <span id="capacity-spinner" class="cap-spinner" aria-hidden="true"></span>
+          <span id="capacity-summary" class="cap-summary">Kapasite yükleniyor…</span>
+          <span aria-hidden="true">▾</span>
+        </button>
+        <div id="capacity-pop" class="cap-pop" hidden>
+          <div class="cap-pop-head">
+            <strong class="brand-title-row"><span id="capacity-pop-spinner" class="cap-spinner" aria-hidden="true"></span><span>Canlı Kapasite &amp; Kredi</span></strong>
+            <div class="buttons">
+              <small id="capacity-updated" class="ide-meta"></small>
+              <button id="capacity-refresh" type="button" class="ghost small" title="Şimdi yenile">↻ Yenile</button>
+            </div>
+          </div>
+          <div id="capacity-list" class="cap-list"></div>
+          <div class="cap-pop-foot">
+            <span>30 sn’de bir canlı güncellenir</span>
+            <a href="#accounts">Anahtarlar &amp; Hesaplar ↗</a>
+          </div>
+        </div>
+      </div>
       <div class="hdr-controls">
         <button id="lang-toggle" type="button" class="ghost hdr-pill" title="Dil / Language">TR / EN</button>
         <button id="theme-toggle" type="button" class="ghost hdr-pill" title="Tema değiştir">☀</button>
@@ -103,16 +125,20 @@
           <div id="ide-terminal" class="ide-terminal">
             <div class="ide-term-head">
               <span>TERMINAL</span>
+              <span id="ide-term-mode" class="pill-badge">PTY</span>
               <code id="ide-term-cwd"></code>
               <button type="button" class="ghost small" data-cmd="Get-ChildItem">dir</button>
               <button type="button" class="ghost small" data-cmd="git status">git status</button>
+              <button type="button" id="ide-term-restart" class="ghost small" title="Yeni etkileşimli terminal başlat">↻ Kabuk</button>
+              <button type="button" id="ide-term-expand" class="ghost small" title="Terminali büyüt / küçült">⤢</button>
               <button type="button" id="ide-term-clear" class="ghost small" data-i18n="ide_term_clear">Temizle</button>
               <button type="button" id="ide-term-hide" class="ghost small" title="Terminali gizle">✕</button>
             </div>
-            <pre id="ide-term-out" class="ide-term-out" aria-live="polite"></pre>
+            <div id="ide-term-xterm" class="ide-term-xterm"></div>
+            <pre id="ide-term-out" class="ide-term-out" hidden aria-live="polite"></pre>
             <form id="ide-term-form" class="ide-term-form">
               <span aria-hidden="true">PS&gt;</span>
-              <input id="ide-term-in" type="text" placeholder="Komut çalıştır (örn: node -v, ls, pytest)…" data-i18n-ph="ide_term_ph" aria-label="Terminal komutu" autocomplete="off">
+              <input id="ide-term-in" type="text" placeholder="Komut çalıştır (örn: codex, agy, git status, hub test)…" data-i18n-ph="ide_term_ph" aria-label="Terminal komutu" autocomplete="off">
               <button type="submit" class="small" data-i18n="ide_term_run">Çalıştır</button>
             </form>
           </div>
@@ -160,6 +186,13 @@
           </div>
           <div id="ide-switcher-pop" class="ide-switcher-pop" hidden>
             <input id="ide-model-search" type="search" placeholder="Sağlayıcı veya model ara… (gemini, codex, vercel, openrouter…)" aria-label="Model ara">
+            <div class="ide-model-filters">
+              <button type="button" id="ide-filter-free" class="ide-chip" aria-pressed="false">★ Ücretsiz ($0)</button>
+              <button type="button" id="ide-filter-budget5" class="ide-chip" aria-pressed="false">≤$5 Kredi</button>
+              <button type="button" class="ide-chip" data-prov-filter="openrouter" aria-pressed="false">OpenRouter</button>
+              <button type="button" class="ide-chip" data-prov-filter="vercel" aria-pressed="false">Vercel</button>
+              <button type="button" class="ide-chip" data-prov-filter="cli" aria-pressed="false">OAuth</button>
+            </div>
             <div id="ide-model-list" class="ide-model-list" role="listbox"></div>
             <div class="ide-switcher-foot">
               <span>API anahtarları DPAPI kasasından okunur</span>
@@ -172,7 +205,7 @@
           </div>
           <div id="ide-chat-log" class="ide-chat-log" role="log" aria-label="AI yanıtları"></div>
           <form id="ide-ai-form" class="ide-ai-form">
-            <textarea id="ide-ai-input" rows="3" placeholder="Kod yaz, açık dosyayı sor veya düzenle… (Ctrl+Enter)" data-i18n-ph="ide_ai_ph" aria-label="AI istemi" required></textarea>
+            <textarea id="ide-ai-input" rows="3" placeholder="Kod yaz, açık dosyayı sor veya düzenle… (Enter: gönder · Shift+Enter: yeni satır)" data-i18n-ph="ide_ai_ph" aria-label="AI istemi" required></textarea>
             <div class="ide-ai-actions">
               <small id="ide-ai-status" data-i18n="ide_ready">Hazır</small>
               <button type="button" id="ide-ai-stop" class="ghost small" hidden data-i18n="ide_stop">Durdur</button>
@@ -293,6 +326,12 @@
             <option value="groq">Groq API</option>
           </select>
           <label for="model-filter" data-i18n="pg_filter">Model ara</label><input id="model-filter" type="search" placeholder="Model ara" data-i18n-ph="pg_filter" aria-label="Model ara">
+          <label for="model-price-filter">Fiyat / Kredi stratejisi</label>
+          <select id="model-price-filter" aria-label="Fiyat ve kredi filtresi">
+            <option value="all">Tüm modeller</option>
+            <option value="free">★ Ücretsiz ($0 · OpenRouter / Vercel)</option>
+            <option value="budget5">≤ $5 Kredi Dostu (OpenRouter / Vercel)</option>
+          </select>
           <label for="model-select" data-i18n="pg_model">Model</label><select id="model-select" aria-describedby="model-detail" disabled><option>Modeller yükleniyor…</option></select><p id="model-detail"></p>
           <a class="outline-link" href="#accounts">Anahtar ve kullanım ↗</a>
           <div class="history-block"><h3>Yerel geçmiş</h3><div id="chat-history"></div></div>
@@ -300,15 +339,27 @@
         <div class="card chat-panel">
           <div id="chat-messages" class="chat-messages" role="log" aria-label="Sohbet mesajları"></div>
           <div id="prompt-starters" class="buttons"><button type="button" class="ghost" data-prompt="Bir fikri net bir çalışma planına dönüştürmeme yardım et.">Plan oluştur</button><button type="button" class="ghost" data-prompt="Aşağıdaki konuyu artıları, eksileri ve açık sorularıyla karşılaştır:">Karşılaştır</button><button type="button" class="ghost" data-prompt="Aşağıdaki metni kısa ve anlaşılır Türkçe ile özetle:">Özetle</button></div>
-          <form id="chat-form" class="composer"><textarea id="chat-prompt" placeholder="Bir mesaj yaz…" aria-label="Mesaj" rows="3" maxlength="16000" required></textarea><div class="composer-actions"><small id="chat-status" aria-live="polite">Ctrl + Enter ile gönder</small><button type="button" id="stop-chat" class="ghost" hidden data-i18n="pg_stop">Durdur</button><button type="submit" id="send-chat" data-i18n="pg_send">Gönder ↗</button></div></form>
+          <form id="chat-form" class="composer"><textarea id="chat-prompt" placeholder="Bir mesaj yaz… (Enter: gönder · Shift+Enter: yeni satır)" aria-label="Mesaj" rows="3" maxlength="16000" required></textarea><div class="composer-actions"><small id="chat-status" aria-live="polite">Enter ile gönder · Shift+Enter yeni satır</small><button type="button" id="stop-chat" class="ghost" hidden data-i18n="pg_stop">Durdur</button><button type="submit" id="send-chat" data-i18n="pg_send">Gönder ↗</button></div></form>
         </div>
       </div>
     </section>
     <section id="discover" data-view="discover" hidden aria-labelledby="discover-heading">
-      <div class="section-title"><div><h1 id="discover-heading" data-i18n="disc_heading">Keşfet</h1><p data-i18n="disc_desc">Canlı AI haberlerini ve çoklu benchmark sıralamalarını takip et.</p></div><button id="refresh-news" class="ghost" data-i18n="disc_refresh">↻ Tümünü yenile</button></div>
+      <div class="section-title"><div><h1 id="discover-heading" data-i18n="disc_heading">Keşfet</h1><p data-i18n="disc_desc">Canlı AI haberlerini, teknoloji hisselerini ve 700+ model sıralamalarını takip et.</p></div><button id="refresh-news" class="ghost" data-i18n="disc_refresh">↻ Tümünü yenile</button></div>
+      <div class="card stocks-card">
+        <div class="card-head">
+          <div><h2>Canlı Teknoloji &amp; AI Hisseleri</h2><p id="stocks-status">Piyasa verileri yükleniyor…</p></div>
+        </div>
+        <div id="stocks-strip" class="stocks-strip"></div>
+      </div>
       <div class="discover-grid">
         <div class="card rankings">
-          <div class="card-head"><div><h2 data-i18n="disc_rankings">AI Sıralamaları ve Karma Ortalama</h2><p id="bench-status">Kaynaklar taranıyor…</p></div></div>
+          <div class="card-head">
+            <div><h2 data-i18n="disc_rankings">AI Sıralamaları ve Karma Ortalama</h2><p id="bench-status">Kaynaklar taranıyor…</p></div>
+            <div class="bench-controls">
+              <button type="button" id="bench-watchlist-btn" class="ghost small" aria-pressed="false" title="Seçili modellerim (ekle / çıkar)">★ Seçililerim (0)</button>
+              <input id="bench-search" type="search" placeholder="Model ara (800+ model)…" data-i18n-ph="disc_search_ph" aria-label="Benchmark model ara">
+            </div>
+          </div>
           <div id="bench-tabs" class="buttons" role="tablist" aria-label="Benchmark kaynakları"></div>
           <div id="benchmarks" class="benchmark-list"></div>
           <div id="benchmark-links" class="buttons bench-links"></div>
@@ -323,8 +374,8 @@
     <section id="accounts" data-view="accounts" hidden aria-labelledby="accounts-heading">
       <div class="section-title"><div><h2 id="accounts-heading" data-i18n="acc_heading">Hesaplar, abonelikler ve API anahtarları</h2><p data-i18n="acc_desc">Oturumlarını kontrol et, DPAPI kasasında API anahtarlarını yönet ve bakiyeni doğrula.</p></div><button id="refresh-accounts" class="ghost" data-i18n="acc_check">↻ Oturumları kontrol et</button></div>
       <div class="provider-grid">
-        <article class="card"><div class="card-head"><h3 class="brand-title-row" id="codex-card-title">ChatGPT / Codex</h3><span class="status" id="codex-state">Kontrol ediliyor</span></div><div class="buttons"><button data-action="codex-login">Codex girişi</button><a target="_blank" rel="noreferrer" href="https://chatgpt.com/codex/settings/usage">Kullanım ↗</a><a target="_blank" rel="noreferrer" href="https://chatgpt.com/#settings/Account">Plan ↗</a></div></article>
-        <article class="card"><div class="card-head"><h3 class="brand-title-row" id="agy-card-title">Google Antigravity</h3><span class="status" id="antigravity-state">Kontrol ediliyor</span></div><div class="buttons"><button data-action="agy-login">Antigravity girişi</button><a target="_blank" rel="noreferrer" href="https://antigravity.google.com/settings">Ayarlar ↗</a><a target="_blank" rel="noreferrer" href="https://one.google.com/">Google AI planı ↗</a></div></article>
+        <article class="card"><div class="card-head"><h3 class="brand-title-row" id="codex-card-title">ChatGPT / Codex</h3><span class="status" id="codex-state">Kontrol ediliyor</span></div><p id="codex-detail" class="key-detail">Oturum ve hesap bilgisi okunuyor…</p><div class="buttons"><button data-action="codex-login">Codex girişi</button><button type="button" class="ghost" data-term-cmd="codex login">Terminalde Giriş</button><a target="_blank" rel="noreferrer" href="https://chatgpt.com/codex/settings/usage">Kullanım ↗</a><a target="_blank" rel="noreferrer" href="https://chatgpt.com/#settings/Account">Plan ↗</a></div></article>
+        <article class="card"><div class="card-head"><h3 class="brand-title-row" id="agy-card-title">Google Antigravity</h3><span class="status" id="antigravity-state">Kontrol ediliyor</span></div><p id="antigravity-detail" class="key-detail">Oturum ve kota bilgisi okunuyor…</p><div class="buttons"><button data-action="agy-login">Antigravity girişi</button><button type="button" class="ghost" data-term-cmd="agy">Terminalde Giriş (/login)</button><a target="_blank" rel="noreferrer" href="https://antigravity.google.com/settings">Ayarlar ↗</a><a target="_blank" rel="noreferrer" href="https://one.google.com/">Google AI planı ↗</a></div></article>
       </div>
       <h3 class="subhead" data-i18n="acc_keys_title">API Anahtarı Yönetimi (Windows DPAPI Şifreli)</h3>
       <div id="api-keys-grid" class="provider-grid api-connections"></div>

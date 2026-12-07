@@ -12,7 +12,7 @@ $AgentAgy = Join-Path $env:LOCALAPPDATA 'agy\bin\agy.exe'
 $AgentAion = Join-Path $env:LOCALAPPDATA 'Programs\AionUi\AionUi.exe'
 
 function Open-LoginWindow([string]$LoginAction) {
-    Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-NoExit', '-File', ('"{0}"' -f $PSCommandPath), $LoginAction) -WorkingDirectory $AgentRoot -WindowStyle Normal
+    Start-Process -FilePath 'cmd.exe' -ArgumentList @('/c', 'start', '""', 'powershell.exe', '-NoProfile', '-NoExit', '-File', ('"{0}"' -f $PSCommandPath), $LoginAction) -WorkingDirectory $AgentRoot
 }
 
 function Start-BackgroundAction([string]$BackgroundAction) {
@@ -48,11 +48,16 @@ switch ($Action) {
     'codex-login' { Open-LoginWindow 'login-codex' }
     'login-codex' {
         $Host.UI.RawUI.WindowTitle = 'Agent Hub - ChatGPT Codex'
+        Write-Host 'ChatGPT / Codex OAuth girisi baslatiliyor...' -ForegroundColor Cyan
         & $AgentCodex login
+        Write-Host "`nDurum kontrol ediliyor..." -ForegroundColor DarkGray
+        & $AgentCodex login status
     }
     'agy-login' { Open-LoginWindow 'login-agy' }
     'login-agy' {
         $Host.UI.RawUI.WindowTitle = 'Agent Hub - Google Antigravity'
+        Write-Host 'Google Antigravity CLI baslatiliyor.' -ForegroundColor Cyan
+        Write-Host "Hesap degistirmek veya yeniden giris yapmak icin acilan ekranda '/login' yazip Enter'a basin." -ForegroundColor Yellow
         & $AgentAgy
     }
     'nanobot-codex' { Open-LoginWindow 'login-nanobot-codex' }

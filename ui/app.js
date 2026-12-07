@@ -51,6 +51,10 @@ async function launch(action, button) {
       localStorage.setItem('agent-hub-last-agent', action);
       renderResume();
     }
+    if (action.endsWith('-login')) {
+      setTimeout(() => refreshProviders().catch(() => {}), 4500);
+      setTimeout(() => refreshProviders().catch(() => {}), 12000);
+    }
     setTimeout(() => refreshAgents().catch(report), 2500);
   } catch (error) {
     report(error);
@@ -140,11 +144,18 @@ async function refreshProviders() {
   const button = get('refresh-accounts');
   button.disabled = true;
   try {
-    for (const [provider, connected] of Object.entries(await api('providers'))) {
+    for (const [provider, raw] of Object.entries(await api('providers'))) {
+      const info = typeof raw === 'boolean' ? { connected: raw, label: raw ? 'Etkin yerel oturum' : 'Oturum doğrulanamadı', detail: '' } : raw;
       const badge = get(`${provider}-state`);
-      badge.textContent = connected ? 'Etkin yerel oturum' : 'Oturum doğrulanamadı';
-      badge.classList.toggle('good', connected);
-      badge.classList.toggle('wait', !connected);
+      const detail = get(`${provider}-detail`);
+      if (badge) {
+        badge.textContent = info.label || (info.connected ? 'Etkin yerel oturum' : 'Oturum doğrulanamadı');
+        badge.classList.toggle('good', Boolean(info.connected));
+        badge.classList.toggle('wait', !info.connected);
+      }
+      if (detail) {
+        detail.textContent = info.detail || '';
+      }
     }
   } finally {
     button.disabled = false;
@@ -188,6 +199,11 @@ get('favorites').addEventListener('click', event => {
 get('refresh').addEventListener('click', () => refreshAgents().catch(report));
 get('refresh-accounts').addEventListener('click', () => refreshProviders().catch(report));
 document.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', () => launch(button.dataset.action, button)));
+document.querySelectorAll('[data-term-cmd]').forEach(button => button.addEventListener('click', () => {
+  const cmd = button.dataset.termCmd;
+  location.hash = '#workspace';
+  window.dispatchEvent(new CustomEvent('agenthub:run-term-cmd', { detail: { command: cmd } }));
+}));
 get('add-account').addEventListener('submit', async event => {
   event.preventDefault();
   try {

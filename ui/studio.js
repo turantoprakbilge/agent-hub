@@ -135,30 +135,76 @@ function showTranscript() {
   showUsage(active.usage);
 }
 
+function isFreeModel(model) {
+  if (!model) return false;
+  if (model.isFree) return true;
+  const id = String(model.id || '');
+  if (/:free$/i.test(id) || /-free(?:$|-|:)/i.test(id)) return true;
+  const inNum = model.input === null || model.input === undefined || model.input === '' ? NaN : Number(model.input);
+  const outNum = model.output === null || model.output === undefined || model.output === '' ? NaN : Number(model.output);
+  return Number.isFinite(inNum) && inNum === 0 && Number.isFinite(outNum) && outNum === 0;
+}
+
+function isBudget5Model(model) {
+  if (!model) return false;
+  if (isFreeModel(model) || model.isBudget5) return true;
+  const out1M = typeof model.priceOut1M === 'number' ? model.priceOut1M : (model.output !== null && model.output !== undefined && model.output !== '' ? Number(model.output) * 1e6 : NaN);
+  const in1M = typeof model.priceIn1M === 'number' ? model.priceIn1M : (model.input !== null && model.input !== undefined && model.input !== '' ? Number(model.input) * 1e6 : NaN);
+  return Number.isFinite(out1M) && out1M <= 5 && (!Number.isFinite(in1M) || in1M <= 2);
+}
+
 function displayPrice(value) {
   const number = Number(value);
-  if (value === null || !Number.isFinite(number)) return '—';
+  if (value === null || value === undefined || value === '' || !Number.isFinite(number)) return '—';
   return `$${(number * 1000000).toLocaleString('tr', { maximumFractionDigits: 3 })}`;
 }
 
 function modelDetails() {
   const model = catalog.find(entry => entry.id === modelSelect.value);
-  get('model-detail').textContent = model ? `1 M token · Giriş ${displayPrice(model.input)} · Çıkış ${displayPrice(model.output)}` : '';
+  if (!model) {
+    get('model-detail').textContent = '';
+  } else if (isFreeModel(model)) {
+    get('model-detail').textContent = 'Ücretsiz ($0) · 1 M token · Giriş $0 · Çıkış $0';
+  } else {
+    get('model-detail').textContent = `1 M token · Giriş ${displayPrice(model.input)} · Çıkış ${displayPrice(model.output)}`;
+  }
   get('send-chat').disabled = !model || Boolean(request);
 }
 
 function renderModelOptions(preferred) {
   const search = get('model-filter').value.trim().toLowerCase();
-  const filtered = catalog.filter(model => `${model.name} ${model.id}`.toLowerCase().includes(search));
+  const priceMode = get('model-price-filter')?.value || 'all';
+  let filtered = catalog.filter(model => {
+    if (priceMode === 'free' && !isFreeModel(model)) return false;
+    if (priceMode === 'budget5' && !isBudget5Model(model)) return false;
+    return `${model.name} ${model.id}`.toLowerCase().includes(search);
+  });
+  if (priceMode === 'budget5') {
+    filtered = [...filtered].sort((a, b) => {
+      const fa = isFreeModel(a) ? -1 : 0;
+      const fb = isFreeModel(b) ? -1 : 0;
+      if (fa !== fb) return fa - fb;
+      return (a.priceOut1M ?? 999) - (b.priceOut1M ?? 999);
+    });
+  }
   modelSelect.replaceChildren(...filtered.map(model => {
-    const option = node('option', model.name);
+    let suffix = '';
+    if (isFreeModel(model) && !/free/i.test(model.name)) suffix = ' · FREE';
+    else if (typeof model.priceOut1M === 'number' && model.priceOut1M > 0) suffix = ` · $${model.priceOut1M.toFixed(model.priceOut1M < 1 ? 2 : 1)}/M`;
+    const option = node('option', `${model.name}${suffix}`);
     option.value = model.id;
     return option;
   }));
   if (filtered.some(model => model.id === preferred)) modelSelect.value = preferred;
   modelSelect.disabled = !filtered.length || Boolean(request);
   modelDetails();
-  if (!filtered.length && search) get('model-detail').textContent = 'Aramana uyan model yok.';
+  if (!filtered.length && (search || priceMode !== 'all')) {
+    get('model-detail').textContent = priceMode === 'free'
+      ? 'Bu sağlayıcıda eşleşen ücretsiz ($0) model yok.'
+      : priceMode === 'budget5'
+        ? 'Bu sağlayıcıda eşleşen ≤$5 kredi dostu model yok.'
+        : 'Aramana uyan model yok.';
+  }
 }
 
 async function loadModels(preferred) {
@@ -243,6 +289,7 @@ async function sendChat(event) {
     get('export-chat').disabled = false;
     showUsage(usage);
     saveHistory();
+    refreshCapacity(true).catch(() => {});
   } catch (error) {
     const message = error.name === 'AbortError' ? 'Yanıt durduruldu.' : error.message;
     showTranscript();
@@ -324,6 +371,7 @@ function renderKeyCards(status) {
       try {
         const res = await json('gateway-key/verify', { provider: id });
         detail.textContent = res.detail;
+        refreshCapacity(true).catch(() => {});
       } catch (error) {
         detail.textContent = error.message;
       } finally {
@@ -374,6 +422,95 @@ function renderNews() {
 }
 
 const fmtScore = value => (value === null || value === undefined ? '—' : value.toLocaleString('tr', { maximumFractionDigits: 1 }));
+const fmtUsd = value => (value === null || value === undefined ? '—' : (value === 0 ? 'FREE' : `$${value < 0.1 ? value.toFixed(3) : value.toFixed(2)}`));
+const fmtCtx = value => (!value ? '—' : (value >= 1000000 ? `${(value / 1000000).toFixed(1)}M` : `${Math.round(value / 1000)}K`));
+
+const benchWatchlistKey = 'agent-hub-bench-watchlist-v1';
+const defaultBenchWatchlist = [
+  'claude fable 5.2',
+  'claude opus 5.5',
+  'gpt-6.2 astra',
+  'gemini 4 carbon',
+  'gemini 4 neon',
+  'gpt-6.2 sol',
+  'claude sonnet 5.5',
+  'gemini 4 hydrogen',
+  'kimi k3.1 pro',
+  'qwen4',
+];
+let benchWatchlist = loadBenchWatchlist();
+let benchWatchlistOnly = false;
+
+function loadBenchWatchlist() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(benchWatchlistKey) || 'null');
+    if (Array.isArray(saved) && saved.length) return new Set(saved.map(s => String(s).toLowerCase()));
+  } catch {}
+  return new Set(defaultBenchWatchlist);
+}
+
+function saveBenchWatchlist() {
+  try { localStorage.setItem(benchWatchlistKey, JSON.stringify([...benchWatchlist])); } catch {}
+}
+
+function modelKey(r) {
+  return String(r.name || r.id || '').toLowerCase().trim();
+}
+
+function isWatchlisted(r) {
+  const k = modelKey(r);
+  if (benchWatchlist.has(k)) return true;
+  for (const w of benchWatchlist) {
+    if (k === w || (w.length >= 5 && k.startsWith(w))) return true;
+  }
+  return false;
+}
+
+function toggleWatchlistModel(r) {
+  const k = modelKey(r);
+  if (!k) return;
+  if (benchWatchlist.has(k)) {
+    benchWatchlist.delete(k);
+  } else {
+    let removed = false;
+    for (const w of [...benchWatchlist]) {
+      if (w.length >= 5 && k.startsWith(w)) { benchWatchlist.delete(w); removed = true; }
+    }
+    if (!removed) benchWatchlist.add(k);
+  }
+  saveBenchWatchlist();
+  renderBenchmarks();
+}
+
+function renderStocks() {
+  const strip = get('stocks-strip');
+  const statusEl = get('stocks-status');
+  if (!strip) return;
+  const stocks = discovery?.stocks || [];
+  strip.replaceChildren();
+  if (!stocks.length) {
+    if (statusEl) statusEl.textContent = 'Canlı hisse verisi şu an alınamadı.';
+    return;
+  }
+  if (statusEl) statusEl.textContent = `${stocks.length} teknoloji & AI hissesi · 1 günlük değişim`;
+  for (const s of stocks) {
+    const tile = node('div', '');
+    tile.className = 'stock-tile';
+    const top = node('div', '');
+    top.className = 'stock-top';
+    top.append(node('strong', s.symbol), node('span', s.name));
+    const bot = node('div', '');
+    bot.className = 'stock-bot';
+    const price = node('span', `$${s.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+    price.className = 'stock-price';
+    const chgText = s.changePct === null ? '—' : `${s.changePct >= 0 ? '+' : ''}${s.changePct.toFixed(2)}%`;
+    const chg = node('span', chgText);
+    chg.className = `stock-chg ${s.changePct > 0 ? 'up' : s.changePct < 0 ? 'down' : ''}`;
+    bot.append(price, chg);
+    tile.append(top, bot);
+    strip.append(tile);
+  }
+}
 
 function renderBenchmarks() {
   const tabs = get('bench-tabs');
@@ -385,10 +522,15 @@ function renderBenchmarks() {
 
   const tabDefs = [
     ['average', 'Karma Ortalama'],
+    ['swe', 'Software Eng'],
+    ['frontiercode', 'FrontierCode 2.0'],
+    ['reasoning', 'GPQA & HLE'],
+    ['speed', 'Hız (tok/s)'],
+    ['cost', 'Maliyet ($/1M)'],
     ['aa', 'Artificial Analysis'],
     ['tbench', 'Terminal-Bench 2.0'],
-    ['swebench', 'SWE-bench Verified'],
-    ['aider', 'Aider Polyglot'],
+    ['swebench', 'SWE-bench'],
+    ['all', `Tüm Modeller (${discovery.leaderboards?.all?.length || 880}+)`],
   ];
 
   for (const [id, label] of tabDefs) {
@@ -402,60 +544,165 @@ function renderBenchmarks() {
     tabs.append(btn);
   }
 
+  const wlBtn = get('bench-watchlist-btn');
+  if (wlBtn) {
+    wlBtn.textContent = `★ Seçililerim (${benchWatchlist.size})`;
+    wlBtn.setAttribute('aria-pressed', String(benchWatchlistOnly));
+  }
+
   const rows = discovery.leaderboards?.[activeBenchTab] ?? [];
+  const benchQuery = (get('bench-search')?.value || '').trim().toLowerCase();
+  const indexed = rows.map((r, idx) => ({ r, rank: idx + 1 }));
+  const filtered = indexed.filter(({ r }) => {
+    if (benchWatchlistOnly && !isWatchlisted(r)) return false;
+    if (!benchQuery) return true;
+    return `${r.name || ''} ${r.id || ''} ${r.org || ''} ${r.agent || ''} ${(r.sources || []).join(' ')}`.toLowerCase().includes(benchQuery);
+  });
+
+  const makeNameCell = (tr, r) => {
+    const cell = tr.insertCell();
+    const wrap = node('span', '');
+    wrap.className = 'brand-title-row';
+    const starBtn = node('button', isWatchlisted(r) ? '★' : '☆');
+    starBtn.type = 'button';
+    starBtn.className = `bench-star${isWatchlisted(r) ? ' active' : ''}`;
+    starBtn.title = isWatchlisted(r) ? 'Seçililerden çıkar' : 'Seçililerime ekle';
+    starBtn.addEventListener('click', () => toggleWatchlistModel(r));
+    wrap.append(starBtn, createLogoSvg(r.name || r.id, 15), node('span', r.name));
+    cell.append(wrap);
+  };
+
   const table = document.createElement('table');
   table.className = 'benchmark-scores';
   const thead = table.createTHead().insertRow();
   const tbody = table.createTBody();
 
   if (activeBenchTab === 'average') {
-    for (const h of ['#', 'Model ailesi', 'Bileşik', 'Ham Ort.', 'AA', 'TB 2.0', 'SWE', 'Aider', 'Kaynak']) thead.append(node('th', h));
-    rows.forEach((r, idx) => {
+    for (const h of ['#', 'Model ailesi', 'Bileşik', 'AA', 'TB 2.0', 'FrontierCode', 'SWE', 'Hız', 'Çıkış $/M', 'Kaynak']) thead.append(node('th', h));
+    filtered.forEach(({ r, rank }) => {
       const tr = tbody.insertRow();
-      tr.insertCell().textContent = String(idx + 1);
-      const nameCell = tr.insertCell();
-      const nameWrap = node('span', '');
-      nameWrap.className = 'brand-title-row';
-      nameWrap.append(createLogoSvg(r.name, 15), node('span', r.name));
-      nameCell.append(nameWrap);
+      tr.insertCell().textContent = String(rank);
+      makeNameCell(tr, r);
       const normCell = tr.insertCell();
       normCell.textContent = fmtScore(r.normalized);
       normCell.className = 'score-strong';
-      tr.insertCell().textContent = fmtScore(r.average);
       tr.insertCell().textContent = fmtScore(r.aa);
       tr.insertCell().textContent = fmtScore(r.tbench);
+      tr.insertCell().textContent = r.frontiercode !== null ? `%${fmtScore(r.frontiercode)}` : '—';
       tr.insertCell().textContent = fmtScore(r.swebench);
-      tr.insertCell().textContent = fmtScore(r.aider);
+      tr.insertCell().textContent = r.speed !== null ? `${r.speed} t/s` : '—';
+      tr.insertCell().textContent = fmtUsd(r.priceOut);
       tr.insertCell().textContent = `${r.coverage}/4`;
+    });
+  } else if (activeBenchTab === 'swe') {
+    for (const h of ['#', 'Model', 'SWE Skor', 'FrontierCode', 'TB 2.0', 'SWE-bench', 'Hız', 'Çıkış $/M']) thead.append(node('th', h));
+    filtered.forEach(({ r, rank }) => {
+      const tr = tbody.insertRow();
+      tr.insertCell().textContent = String(rank);
+      makeNameCell(tr, r);
+      const sc = tr.insertCell();
+      sc.textContent = fmtScore(r.sweScore);
+      sc.className = 'score-strong';
+      tr.insertCell().textContent = r.frontierCode !== null ? `%${fmtScore(r.frontierCode)}` : '—';
+      tr.insertCell().textContent = r.tbench !== null ? `%${fmtScore(r.tbench)}` : '—';
+      tr.insertCell().textContent = r.swebench !== null ? `%${fmtScore(r.swebench)}` : '—';
+      tr.insertCell().textContent = r.speed !== null ? `${r.speed} t/s` : '—';
+      tr.insertCell().textContent = fmtUsd(r.priceOut);
+    });
+  } else if (activeBenchTab === 'frontiercode') {
+    for (const h of ['#', 'Model', 'Üretici', 'FrontierCode %', 'AA Index', 'Hız', 'Çıkış $/M']) thead.append(node('th', h));
+    filtered.forEach(({ r, rank }) => {
+      const tr = tbody.insertRow();
+      tr.insertCell().textContent = String(rank);
+      makeNameCell(tr, r);
+      tr.insertCell().textContent = r.org || '—';
+      const sc = tr.insertCell();
+      sc.textContent = `%${fmtScore(r.score)}`;
+      sc.className = 'score-strong';
+      tr.insertCell().textContent = fmtScore(r.aaScore);
+      tr.insertCell().textContent = r.speed !== null ? `${r.speed} t/s` : '—';
+      tr.insertCell().textContent = fmtUsd(r.priceOut);
+    });
+  } else if (activeBenchTab === 'reasoning') {
+    for (const h of ['#', 'Model', 'Üretici', 'GPQA %', 'HLE %', 'Skor', 'Çıkış $/M']) thead.append(node('th', h));
+    filtered.forEach(({ r, rank }) => {
+      const tr = tbody.insertRow();
+      tr.insertCell().textContent = String(rank);
+      makeNameCell(tr, r);
+      tr.insertCell().textContent = r.org || '—';
+      tr.insertCell().textContent = r.gpqa !== null ? `%${fmtScore(r.gpqa)}` : '—';
+      tr.insertCell().textContent = r.hle !== null ? `%${fmtScore(r.hle)}` : '—';
+      const sc = tr.insertCell();
+      sc.textContent = fmtScore(r.score);
+      sc.className = 'score-strong';
+      tr.insertCell().textContent = fmtUsd(r.priceOut);
+    });
+  } else if (activeBenchTab === 'speed') {
+    for (const h of ['#', 'Model', 'Üretici', 'Hız (t/s)', 'TTFT (sn)', 'Index', 'Kodlama', 'Çıkış $/M']) thead.append(node('th', h));
+    filtered.forEach(({ r, rank }) => {
+      const tr = tbody.insertRow();
+      tr.insertCell().textContent = String(rank);
+      makeNameCell(tr, r);
+      tr.insertCell().textContent = r.org || '—';
+      const sc = tr.insertCell();
+      sc.textContent = `${r.speed} t/s`;
+      sc.className = 'score-strong';
+      tr.insertCell().textContent = r.ttft !== null ? `${r.ttft}s` : '—';
+      tr.insertCell().textContent = fmtScore(r.score);
+      tr.insertCell().textContent = r.coding !== null ? `%${fmtScore(r.coding)}` : '—';
+      tr.insertCell().textContent = fmtUsd(r.priceOut);
+    });
+  } else if (activeBenchTab === 'cost') {
+    for (const h of ['#', 'Model', 'Üretici', 'Giriş $/M', 'Çıkış $/M', 'Bağlam', 'Index', 'Kaynak']) thead.append(node('th', h));
+    filtered.slice(0, 400).forEach(({ r, rank }) => {
+      const tr = tbody.insertRow();
+      tr.insertCell().textContent = String(rank);
+      makeNameCell(tr, r);
+      tr.insertCell().textContent = r.org || '—';
+      tr.insertCell().textContent = fmtUsd(r.priceIn);
+      const sc = tr.insertCell();
+      sc.textContent = fmtUsd(r.priceOut);
+      sc.className = 'score-strong';
+      tr.insertCell().textContent = fmtCtx(r.context);
+      tr.insertCell().textContent = fmtScore(r.score);
+      tr.insertCell().textContent = (r.sources || []).join(', ') || '—';
+    });
+  } else if (activeBenchTab === 'all') {
+    for (const h of ['#', 'Model', 'Üretici', 'Index', 'Kodlama', 'Hız', 'Çıkış $/M', 'Bağlam', 'Kaynak']) thead.append(node('th', h));
+    filtered.slice(0, 450).forEach(({ r, rank }) => {
+      const tr = tbody.insertRow();
+      tr.insertCell().textContent = String(rank);
+      makeNameCell(tr, r);
+      tr.insertCell().textContent = r.org || '—';
+      const sc = tr.insertCell();
+      sc.textContent = fmtScore(r.score);
+      sc.className = 'score-strong';
+      tr.insertCell().textContent = r.coding !== null ? `%${fmtScore(r.coding)}` : '—';
+      tr.insertCell().textContent = r.speed !== null ? `${r.speed} t/s` : '—';
+      tr.insertCell().textContent = fmtUsd(r.priceOut);
+      tr.insertCell().textContent = fmtCtx(r.context);
+      tr.insertCell().textContent = (r.sources || []).join(', ') || '—';
     });
   } else if (activeBenchTab === 'aa') {
     for (const h of ['#', 'Model', 'Üretici', 'Index', 'Kodlama', 'Hız', 'Çıkış $/M']) thead.append(node('th', h));
-    rows.forEach((r, idx) => {
+    filtered.forEach(({ r, rank }) => {
       const tr = tbody.insertRow();
-      tr.insertCell().textContent = String(idx + 1);
-      const nameCell = tr.insertCell();
-      const nameWrap = node('span', '');
-      nameWrap.className = 'brand-title-row';
-      nameWrap.append(createLogoSvg(r.name, 15), node('span', r.name));
-      nameCell.append(nameWrap);
+      tr.insertCell().textContent = String(rank);
+      makeNameCell(tr, r);
       tr.insertCell().textContent = r.org || '—';
       const sc = tr.insertCell();
       sc.textContent = fmtScore(r.score);
       sc.className = 'score-strong';
       tr.insertCell().textContent = fmtScore(r.coding);
       tr.insertCell().textContent = r.speed !== null ? `${r.speed} t/s` : '—';
-      tr.insertCell().textContent = r.priceOut !== null ? `$${r.priceOut}` : '—';
+      tr.insertCell().textContent = fmtUsd(r.priceOut);
     });
   } else {
     for (const h of ['#', 'Model / Ajan', 'Skor %', 'Ek bilgi']) thead.append(node('th', h));
-    rows.forEach((r, idx) => {
+    filtered.forEach(({ r, rank }) => {
       const tr = tbody.insertRow();
-      tr.insertCell().textContent = String(idx + 1);
-      const nameCell = tr.insertCell();
-      const nameWrap = node('span', '');
-      nameWrap.className = 'brand-title-row';
-      nameWrap.append(createLogoSvg(r.name, 15), node('span', r.name));
-      nameCell.append(nameWrap);
+      tr.insertCell().textContent = String(rank);
+      makeNameCell(tr, r);
       const sc = tr.insertCell();
       sc.textContent = `%${fmtScore(r.score)}`;
       sc.className = 'score-strong';
@@ -465,11 +712,20 @@ function renderBenchmarks() {
 
   if (!rows.length) {
     list.append(node('p', 'Bu benchmark kaynağından veri alınamadı.'));
+  } else if (!filtered.length) {
+    list.append(node('p', benchWatchlistOnly ? 'Seçililerim listesinde bu kritere uyan model yok. Yıldız simgesine basarak model ekleyebilirsin.' : 'Aramana uyan model bulunamadı.'));
   } else {
     const wrap = node('div', '');
     wrap.className = 'table-wrap';
     wrap.append(table);
     list.append(wrap);
+  }
+
+  const c = discovery.crawledCounts || {};
+  const compCount = discovery.leaderboards?.average?.length || 0;
+  if (c.aa || c.tbench || c.swebench || c.frontiercode || compCount) {
+    const matchInfo = (benchQuery || benchWatchlistOnly) ? ` · ${filtered.length}/${rows.length} gösteriliyor` : ` · ${rows.length} kayıt`;
+    get('bench-status').textContent = `${c.all || 0} toplam model · AA ${c.aa || 0} · FC ${c.frontiercode || 0} · TB ${c.tbench || 0} · SWE ${c.swebench || 0}${matchInfo}`;
   }
 
   for (const benchmark of discovery.benchmarks) {
@@ -486,12 +742,11 @@ function refreshDiscover(force = false) {
   discoveryFlight = json(force ? 'discover?refresh=1' : 'discover').then(data => {
     discovery = data;
     if (activeSource && !data.sources.includes(activeSource)) activeSource = '';
+    renderStocks();
     renderNews();
     renderBenchmarks();
     const time = new Date(data.timestamp).toLocaleTimeString('tr', { hour: '2-digit', minute: '2-digit' });
     get('news-status').textContent = data.news.length ? `${data.sources.length} kaynak · ${data.stale ? 'Önbellek' : 'Son kontrol'} ${time}` : 'Haber kaynaklarına ulaşılamadı.';
-    const c = data.crawledCounts || {};
-    get('bench-status').textContent = `AA ${c.aa || 0} · TB ${c.tbench || 0} · SWE ${c.swebench || 0} · Aider ${c.aider || 0} model tarandı`;
   }).catch(error => {
     get('news-status').textContent = error.message;
     get('bench-status').textContent = error.message;
@@ -537,14 +792,150 @@ get('install-app').addEventListener('click', async () => {
 
 get('chat-form').addEventListener('submit', sendChat);
 prompt.addEventListener('keydown', event => {
-  if (event.ctrlKey && event.key === 'Enter') { event.preventDefault(); get('chat-form').requestSubmit(); }
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    get('chat-form').requestSubmit();
+  }
 });
 get('prompt-starters').querySelectorAll('button').forEach(button => button.addEventListener('click', () => {
   prompt.value = button.dataset.prompt;
   prompt.focus();
 }));
+let capacityFlight;
+
+function formatShortCap(item) {
+  if (item.id === 'codex-cli') {
+    if (!item.ready) return 'Codex ✕';
+    return item.remaining !== null ? `Codex %${item.remaining}` : 'Codex ✓';
+  }
+  if (item.id === 'agy-cli') {
+    if (!item.ready) return 'Gemini ✕';
+    return item.remaining !== null ? `Gemini %${item.remaining}` : 'Gemini ✓';
+  }
+  if (item.id === 'openrouter') {
+    if (item.remaining !== null) return `OR $${item.remaining.toFixed(2)}`;
+    if (item.ready) return 'OR ✓';
+    return item.freeCount ? `OR ${item.freeCount} Free` : 'OR —';
+  }
+  if (item.id === 'vercel') {
+    if (item.remaining !== null) return `Vercel $${item.remaining.toFixed(2)}`;
+    if (item.ready) return 'Vercel ✓';
+    return item.freeCount ? `Vercel ${item.freeCount} Free` : 'Vercel —';
+  }
+  return item.ready ? `${item.name.replace(/\s+API$/i, '')} ✓` : '';
+}
+
+function renderCapacity(data) {
+  const items = data?.items || [];
+  const summaryEl = get('capacity-summary');
+  const listEl = get('capacity-list');
+  const updatedEl = get('capacity-updated');
+  const pill = get('capacity-pill');
+  if (!summaryEl || !listEl) return;
+
+  const priority = ['codex-cli', 'agy-cli', 'openrouter', 'vercel'];
+  const summaryParts = [];
+  for (const id of priority) {
+    const it = items.find(x => x.id === id);
+    if (it) {
+      const txt = formatShortCap(it);
+      if (txt) summaryParts.push(txt);
+    }
+  }
+  const extraReady = items.filter(x => !priority.includes(x.id) && x.ready).length;
+  if (extraReady) summaryParts.push(`+${extraReady} API`);
+
+  summaryEl.textContent = summaryParts.join(' · ') || 'Kapasite hazır';
+  const hasLow = items.some(x => x.status === 'low' || (x.pct !== null && x.ready && x.pct <= 10));
+  pill?.classList.toggle('low', hasLow);
+
+  if (updatedEl && data?.updatedAt) {
+    updatedEl.textContent = new Date(data.updatedAt).toLocaleTimeString('tr', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+
+  listEl.replaceChildren();
+  for (const item of items) {
+    const row = node('div', '');
+    row.className = 'cap-row';
+
+    const top = node('div', '');
+    top.className = 'cap-row-top';
+    const nameWrap = node('span', '');
+    nameWrap.className = 'brand-title-row';
+    nameWrap.append(createLogoSvg(item.id, 15), node('strong', item.name));
+
+    const badges = node('span', '');
+    badges.className = 'cap-badges';
+    if (item.freeCount > 0) {
+      const freeBadge = node('span', `${item.freeCount} Free`);
+      freeBadge.className = 'free-pill';
+      badges.append(freeBadge);
+    }
+    if (item.budget5Count > 0) {
+      const bBadge = node('span', `${item.budget5Count} ≤$5`);
+      bBadge.className = 'budget-pill';
+      badges.append(bBadge);
+    }
+    const statusLabel = item.status === 'live' ? 'Canlı'
+      : item.status === 'low' ? 'Düşük'
+      : item.status === 'ready' ? 'Hazır'
+      : item.status === 'no_key' ? 'Anahtar yok'
+      : item.status === 'error' ? 'Hata'
+      : 'Kapalı';
+    const stBadge = node('span', statusLabel);
+    stBadge.className = `status ${item.ready ? (item.status === 'low' ? 'wait' : 'good') : 'wait'}`;
+    badges.append(stBadge);
+    top.append(nameWrap, badges);
+    row.append(top);
+
+    const detailLine = node('div', item.detail || '');
+    detailLine.className = 'cap-detail';
+    if (item.resetsAt) {
+      const resetTime = new Date(item.resetsAt).toLocaleTimeString('tr', { hour: '2-digit', minute: '2-digit' });
+      detailLine.textContent += ` · Sıfırlanma ${resetTime}`;
+    }
+    row.append(detailLine);
+
+    if (item.pct !== null && Number.isFinite(item.pct)) {
+      const bar = node('div', '');
+      bar.className = 'cap-bar';
+      const fill = node('div', '');
+      fill.className = `cap-bar-fill${item.pct <= 15 ? ' low' : item.pct <= 40 ? ' mid' : ''}`;
+      fill.style.width = `${Math.max(2, Math.min(100, item.pct))}%`;
+      bar.append(fill);
+      row.append(bar);
+    }
+
+    listEl.append(row);
+  }
+}
+
+function setCapacitySpinning(active) {
+  get('capacity-spinner')?.classList.toggle('fetching', active);
+  get('capacity-pop-spinner')?.classList.toggle('fetching', active);
+  const btn = get('capacity-refresh');
+  if (btn) btn.disabled = active;
+}
+
+function refreshCapacity(force = false) {
+  if (capacityFlight) return capacityFlight;
+  setCapacitySpinning(true);
+  capacityFlight = json(force ? 'capacity?refresh=1' : 'capacity').then(data => {
+    renderCapacity(data);
+    return data;
+  }).catch(err => {
+    const summaryEl = get('capacity-summary');
+    if (summaryEl) summaryEl.textContent = err.message || 'Kapasite hatası';
+  }).finally(() => {
+    setCapacitySpinning(false);
+    capacityFlight = undefined;
+  });
+  return capacityFlight;
+}
+
 providerSelect.addEventListener('change', () => { get('model-filter').value = ''; loadModels(); });
 get('model-filter').addEventListener('input', () => renderModelOptions(modelSelect.value));
+get('model-price-filter')?.addEventListener('change', () => renderModelOptions(modelSelect.value));
 modelSelect.addEventListener('change', modelDetails);
 get('stop-chat').addEventListener('click', () => request?.abort());
 get('new-chat').addEventListener('click', () => {
@@ -564,6 +955,33 @@ get('export-chat').addEventListener('click', () => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 get('refresh-news').addEventListener('click', () => refreshDiscover(true));
+get('bench-search')?.addEventListener('input', () => { if (discovery) renderBenchmarks(); });
+get('bench-watchlist-btn')?.addEventListener('click', () => {
+  benchWatchlistOnly = !benchWatchlistOnly;
+  if (discovery) renderBenchmarks();
+});
+
+const capPill = get('capacity-pill');
+const capPop = get('capacity-pop');
+capPill?.addEventListener('click', () => {
+  const willOpen = capPop.hidden;
+  capPop.hidden = !willOpen;
+  capPill.setAttribute('aria-expanded', String(willOpen));
+  if (willOpen) refreshCapacity(true).catch(() => {});
+});
+get('capacity-refresh')?.addEventListener('click', () => refreshCapacity(true).catch(() => {}));
+document.addEventListener('click', event => {
+  const wrap = get('capacity-wrap');
+  if (capPop && !capPop.hidden && wrap && !wrap.contains(event.target)) {
+    capPop.hidden = true;
+    capPill?.setAttribute('aria-expanded', 'false');
+  }
+});
+window.addEventListener('agenthub:models-updated', () => refreshCapacity(true).catch(() => {}));
+refreshCapacity(false).catch(() => {});
+setInterval(() => {
+  if (!document.hidden) refreshCapacity(false).catch(() => {});
+}, 30000);
 window.addEventListener('hashchange', showView);
 initPreferencesUi();
 const codexTitle = get('codex-card-title');

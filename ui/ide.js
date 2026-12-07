@@ -1,4 +1,6 @@
 import { createLogoSvg } from './logos.js';
+import { Terminal } from '/vendor/xterm.mjs';
+import { FitAddon } from '/vendor/xterm-fit.mjs';
 
 const get = id => document.getElementById(id);
 const token = document.querySelector('meta[name=agent-hub-session]').content;
@@ -29,10 +31,20 @@ const ideState = {
   selected: loadJson(STORAGE_MODEL, { provider: 'codex-cli', model: 'gpt-6.2-sol' }),
   pins: loadJson(STORAGE_PINS, DEFAULT_PINS),
   messages: loadJson(STORAGE_HISTORY, []),
+  priceMode: 'all',
+  provFilter: '',
   harness: null,
   termHistory: [],
   termIdx: -1,
   chatAbort: null,
+  xterm: null,
+  fitAddon: null,
+  ptyId: '',
+  ptyAbort: null,
+  ptyFallback: false,
+  ptyInputBuf: '',
+  ptyFlushTimer: null,
+  ptyResizeObserver: null,
 };
 
 function loadJson(key, fallback) {
@@ -331,13 +343,167 @@ async function createNewEntry(kind) {
   }
 }
 
-/* ---------------- Integrated Terminal ---------------- */
+/* ---------------- Integrated Terminal (ConPTY + xterm.js) ---------------- */
 
 function appendTerminal(text) {
+  if (ideState.xterm && !ideState.ptyFallback) {
+    ideState.xterm.write(text.replace(/\r?\n/g, '\r\n'));
+    return;
+  }
   const out = get('ide-term-out');
   out.textContent += text;
   if (out.textContent.length > 64000) out.textContent = out.textContent.slice(-48000);
   out.scrollTop = out.scrollHeight;
+}
+
+function flushPtyInput() {
+  clearTimeout(ideState.ptyFlushTimer);
+  ideState.ptyFlushTimer = null;
+  const data = ideState.ptyInputBuf;
+  ideState.ptyInputBuf = '';
+  if (!data || !ideState.ptyId) return;
+  ideJson('ide/pty/input', { id: ideState.ptyId, data }).catch(err => {
+    appendTerminal(`\r\n[pty hata] ${err.message}\r\n`);
+  });
+}
+
+function sendPtyInput(data) {
+  if (!ideState.ptyId || !data) return;
+  ideState.ptyInputBuf += data;
+  if (ideState.ptyInputBuf.length >= 256) {
+    flushPtyInput();
+  } else if (!ideState.ptyFlushTimer) {
+    ideState.ptyFlushTimer = setTimeout(flushPtyInput, 12);
+  }
+}
+
+function syncPtySize() {
+  if (!ideState.xterm || !ideState.fitAddon || get('ide-terminal').hidden) return;
+  try {
+    ideState.fitAddon.fit();
+    if (ideState.ptyId && ideState.xterm.cols && ideState.xterm.rows) {
+      ideJson('ide/pty/resize', { id: ideState.ptyId, cols: ideState.xterm.cols, rows: ideState.xterm.rows }).catch(() => {});
+    }
+  } catch {}
+}
+
+function xtermTheme() {
+  const light = document.documentElement.dataset.theme === 'light';
+  return light
+    ? { background: '#f9fafd', foreground: '#1d1b2c', cursor: '#197a3e', selectionBackground: '#197a3e33' }
+    : { background: '#0b0b13', foreground: '#e8e3ff', cursor: '#34d399', selectionBackground: '#34d39944' };
+}
+
+function ensureXterm() {
+  if (ideState.xterm) return ideState.xterm;
+  const host = get('ide-term-xterm');
+  const term = new Terminal({
+    cursorBlink: true,
+    fontSize: 12.5,
+    lineHeight: 1.32,
+    fontFamily: "ui-monospace, 'Cascadia Code', Consolas, monospace",
+    scrollback: 3000,
+    theme: xtermTheme(),
+  });
+  const fitAddon = new FitAddon();
+  term.loadAddon(fitAddon);
+  term.open(host);
+
+  term.attachCustomKeyEventHandler(ev => {
+    if (ev.type === 'keydown' && ev.ctrlKey && ev.key.toLowerCase() === 'c' && term.hasSelection()) {
+      navigator.clipboard?.writeText(term.getSelection()).catch(() => {});
+      term.clearSelection();
+      return false;
+    }
+    if (ev.type === 'keydown' && ev.ctrlKey && ev.key.toLowerCase() === 'v') {
+      navigator.clipboard?.readText().then(txt => { if (txt) sendPtyInput(txt); }).catch(() => {});
+      return false;
+    }
+    return true;
+  });
+
+  term.onData(data => sendPtyInput(data));
+  ideState.xterm = term;
+  ideState.fitAddon = fitAddon;
+
+  const ro = new ResizeObserver(() => syncPtySize());
+  ro.observe(host);
+  ideState.ptyResizeObserver = ro;
+  setTimeout(syncPtySize, 50);
+  return term;
+}
+
+async function startPtySession() {
+  if (ideState.ptyAbort) {
+    ideState.ptyAbort.abort();
+    ideState.ptyAbort = null;
+  }
+  if (ideState.ptyId) {
+    const oldId = ideState.ptyId;
+    ideState.ptyId = '';
+    ideJson('ide/pty/close', { id: oldId }).catch(() => {});
+  }
+
+  const term = ensureXterm();
+  try {
+    ideState.fitAddon?.fit();
+  } catch {}
+  const cols = term.cols || 100;
+  const rows = term.rows || 14;
+  const badge = get('ide-term-mode');
+
+  try {
+    const started = await ideJson('ide/pty/start', { workspace: ideState.workspace, cols, rows });
+    ideState.ptyFallback = false;
+    ideState.ptyId = started.id;
+    get('ide-term-xterm').hidden = false;
+    get('ide-term-out').hidden = true;
+    if (badge) {
+      badge.textContent = 'ConPTY';
+      badge.classList.remove('warn');
+    }
+    term.reset();
+
+    const abort = new AbortController();
+    ideState.ptyAbort = abort;
+    (async () => {
+      try {
+        const res = await ideFetch(`ide/pty/stream?id=${encodeURIComponent(started.id)}`, undefined, abort.signal);
+        let buf = '';
+        for await (const chunk of res.body.pipeThrough(new TextDecoderStream())) {
+          buf += chunk;
+          const lines = buf.split('\n');
+          buf = lines.pop();
+          for (const line of lines) {
+            if (!line.trim()) continue;
+            const evt = JSON.parse(line);
+            if (typeof evt.data === 'string' && evt.data) term.write(evt.data);
+            if (typeof evt.exit === 'number') {
+              term.write(`\r\n[oturum kapandı · çıkış: ${evt.exit}]\r\n`);
+              if (ideState.ptyId === started.id) ideState.ptyId = '';
+              if (badge) {
+                badge.textContent = 'Kapalı';
+                badge.classList.add('warn');
+              }
+            }
+          }
+        }
+      } catch (err) {
+        if (err.name !== 'AbortError' && ideState.ptyId === started.id) {
+          term.write(`\r\n[pty akışı kesildi: ${err.message}]\r\n`);
+          ideState.ptyId = '';
+        }
+      }
+    })();
+  } catch {
+    ideState.ptyFallback = true;
+    get('ide-term-xterm').hidden = true;
+    get('ide-term-out').hidden = false;
+    if (badge) {
+      badge.textContent = 'Pipe';
+      badge.classList.add('warn');
+    }
+  }
 }
 
 async function runCommand(cmdText) {
@@ -346,17 +512,37 @@ async function runCommand(cmdText) {
   ideState.termHistory.unshift(cmd);
   ideState.termHistory = ideState.termHistory.slice(0, 30);
   ideState.termIdx = -1;
-  appendTerminal(`\nPS ${ideState.workspace}> ${cmd}\n`);
-  const input = get('ide-term-in');
-  input.disabled = true;
-  try {
-    if (/^hub(?:\s+|$)/i.test(cmd)) {
+
+  if (/^hub(?:\s+|$)/i.test(cmd)) {
+    appendTerminal(`\nPS ${ideState.workspace}> ${cmd}\n`);
+    try {
       const ctrl = await ideJson('self/command', { command: cmd });
       appendTerminal(`${JSON.stringify(ctrl.data, null, 2)}\n[hub:${ctrl.command} ok]\n`);
       refreshSelfPanel().catch(() => {});
       if (ctrl.command === 'reload') waitForServerReconnect();
+    } catch (err) {
+      appendTerminal(`[hata] ${err.message}\n`);
+    }
+    return;
+  }
+
+  if (!ideState.ptyFallback) {
+    if (!ideState.ptyId) await startPtySession();
+    if (ideState.ptyId) {
+      sendPtyInput(`${cmd}\r`);
+      ideState.xterm?.focus();
+      setTimeout(() => {
+        ideState.dirCache.clear();
+        renderTree().catch(() => {});
+      }, 900);
       return;
     }
+  }
+
+  appendTerminal(`\nPS ${ideState.workspace}> ${cmd}\n`);
+  const input = get('ide-term-in');
+  input.disabled = true;
+  try {
     const res = await ideJson('ide/run', { workspace: ideState.workspace, command: cmd });
     if (res.stdout) appendTerminal(res.stdout.endsWith('\n') ? res.stdout : `${res.stdout}\n`);
     if (res.stderr) appendTerminal(`[stderr] ${res.stderr}\n`);
@@ -432,36 +618,92 @@ function selectModel(providerId, modelId) {
   renderSwitcherList();
 }
 
+function isModelFree(m) {
+  if (!m) return false;
+  if (m.isFree) return true;
+  const id = String(m.id || '');
+  if (/:free$/i.test(id) || /-free(?:$|-|:)/i.test(id)) return true;
+  const inNum = m.input === null || m.input === undefined || m.input === '' ? NaN : Number(m.input);
+  const outNum = m.output === null || m.output === undefined || m.output === '' ? NaN : Number(m.output);
+  return Number.isFinite(inNum) && inNum === 0 && Number.isFinite(outNum) && outNum === 0;
+}
+
+function isModelBudget5(m) {
+  if (!m) return false;
+  if (isModelFree(m) || m.isBudget5) return true;
+  const out1M = typeof m.priceOut1M === 'number' ? m.priceOut1M : (m.output !== null && m.output !== undefined && m.output !== '' ? Number(m.output) * 1e6 : NaN);
+  const in1M = typeof m.priceIn1M === 'number' ? m.priceIn1M : (m.input !== null && m.input !== undefined && m.input !== '' ? Number(m.input) * 1e6 : NaN);
+  return Number.isFinite(out1M) && out1M <= 5 && (!Number.isFinite(in1M) || in1M <= 2);
+}
+
+function formatPriceTag(m) {
+  if (isModelFree(m)) return { text: 'FREE', cls: 'free-pill' };
+  const out1M = typeof m.priceOut1M === 'number' ? m.priceOut1M : (m.output !== null && m.output !== undefined && m.output !== '' ? Number(m.output) * 1e6 : NaN);
+  if (!Number.isFinite(out1M)) return null;
+  const label = out1M < 0.01 ? '<$0.01/M' : `$${out1M.toFixed(out1M < 1 ? 2 : 1)}/M`;
+  return { text: label, cls: out1M <= 5 ? 'budget-pill' : 'ide-meta' };
+}
+
 function renderSwitcherList() {
   const list = get('ide-model-list');
   const query = get('ide-model-search').value.trim().toLowerCase();
+  const priceMode = ideState.priceMode;
+  const provFilter = ideState.provFilter;
   list.replaceChildren();
 
   for (const prov of ideState.providers) {
+    if (provFilter === 'cli' && prov.kind !== 'cli') continue;
+    if (provFilter && provFilter !== 'cli' && prov.id !== provFilter) continue;
+
     const provMatch = prov.name.toLowerCase().includes(query) || prov.id.toLowerCase().includes(query);
-    const matchingModels = (prov.models || []).filter(m =>
-      !query || provMatch || m.id.toLowerCase().includes(query) || (m.name || '').toLowerCase().includes(query)
-    );
+    let matchingModels = (prov.models || []).filter(m => {
+      if (priceMode === 'free' && !isModelFree(m)) return false;
+      if (priceMode === 'budget5' && !isModelBudget5(m)) return false;
+      return !query || provMatch || m.id.toLowerCase().includes(query) || (m.name || '').toLowerCase().includes(query);
+    });
     if (!matchingModels.length) continue;
+
+    if (priceMode === 'budget5') {
+      matchingModels = [...matchingModels].sort((a, b) => {
+        const fa = isModelFree(a) ? -1 : 0;
+        const fb = isModelFree(b) ? -1 : 0;
+        if (fa !== fb) return fa - fb;
+        const pa = typeof a.priceOut1M === 'number' ? a.priceOut1M : 999;
+        const pb = typeof b.priceOut1M === 'number' ? b.priceOut1M : 999;
+        return pa - pb;
+      });
+    }
 
     const head = el('div', '', 'ide-model-group');
     const provLabel = el('span', '', 'brand-title-row');
-    provLabel.append(createLogoSvg(prov.id, 14), el('span', prov.name));
+    provLabel.append(createLogoSvg(prov.id, 14), el('span', `${prov.name} (${matchingModels.length})`));
     head.append(provLabel, el('span', prov.ready ? 'Hazır ✓' : (prov.kind === 'cli' ? 'Oturumsuz' : 'Anahtar gerekli')));
     list.append(head);
 
-    for (const m of matchingModels.slice(0, query ? 35 : 15)) {
+    const limit = (query || priceMode !== 'all' || provFilter) ? 120 : 15;
+    for (const m of matchingModels.slice(0, limit)) {
       const opt = el('button', '', 'ide-model-opt');
       opt.type = 'button';
       if (prov.id === ideState.selected.provider && m.id === ideState.selected.model) opt.classList.add('active');
       const mMain = el('span', '', 'brand-title-row');
       mMain.append(createLogoSvg(m.id || prov.id, 14), el('span', m.name || m.id));
-      opt.append(mMain, el('span', m.id, 'ide-meta'));
+      const right = el('span', '', 'ide-model-right');
+      const tag = formatPriceTag(m);
+      if (tag) right.append(el('span', tag.text, tag.cls));
+      right.append(el('span', m.id, 'ide-meta'));
+      opt.append(mMain, right);
       opt.addEventListener('click', () => selectModel(prov.id, m.id));
       list.append(opt);
     }
   }
-  if (!list.children.length) list.append(el('div', 'Aramana uyan model bulunamadı.', 'ide-section-label'));
+  if (!list.children.length) {
+    const emptyMsg = priceMode === 'free'
+      ? 'Bu filtrede ücretsiz ($0) model bulunamadı.'
+      : priceMode === 'budget5'
+        ? 'Bu filtrede ≤$5 kredi dostu model bulunamadı.'
+        : 'Aramana uyan model bulunamadı.';
+    list.append(el('div', emptyMsg, 'ide-section-label'));
+  }
 }
 
 async function loadUnifiedModels(force = false) {
@@ -796,6 +1038,7 @@ async function sendAiPrompt(event) {
     }
     get('ide-ai-status').textContent = 'Hazır';
     persistChat();
+    window.dispatchEvent(new Event('agenthub:models-updated'));
     if (get('ide-ai-mode').value === 'edit') {
       ideState.dirCache.clear();
       renderTree().catch(() => {});
@@ -836,7 +1079,13 @@ function toggleTerminal() {
   const term = get('ide-terminal');
   term.hidden = !term.hidden;
   get('ide-act-term').setAttribute('aria-pressed', String(!term.hidden));
-  if (!term.hidden) get('ide-term-in').focus();
+  if (!term.hidden) {
+    setTimeout(() => {
+      syncPtySize();
+      if (ideState.xterm && !ideState.ptyFallback) ideState.xterm.focus();
+      else get('ide-term-in').focus();
+    }, 30);
+  }
 }
 
 function waitForServerReconnect() {
@@ -876,6 +1125,7 @@ function wireEvents() {
     updateWorkspaceUI();
     renderTabs();
     await renderTree();
+    startPtySession().catch(() => {});
   });
 
   get('ide-quick-open').addEventListener('input', () => renderTree());
@@ -919,7 +1169,18 @@ function wireEvents() {
   get('ide-act-term').addEventListener('click', toggleTerminal);
   get('ide-status-term').addEventListener('click', toggleTerminal);
   get('ide-term-hide').addEventListener('click', toggleTerminal);
-  get('ide-term-clear').addEventListener('click', () => { get('ide-term-out').textContent = ''; });
+  get('ide-term-clear').addEventListener('click', () => {
+    ideState.xterm?.clear();
+    get('ide-term-out').textContent = '';
+  });
+  get('ide-term-restart')?.addEventListener('click', () => {
+    startPtySession().then(() => ideState.xterm?.focus()).catch(() => {});
+  });
+  get('ide-term-expand')?.addEventListener('click', () => {
+    const term = get('ide-terminal');
+    term.classList.toggle('expanded');
+    setTimeout(syncPtySize, 40);
+  });
   get('ide-act-search').addEventListener('click', () => {
     get('ide-shell').classList.remove('no-explorer');
     get('ide-quick-open').focus();
@@ -959,6 +1220,40 @@ function wireEvents() {
   get('ide-model-pill').addEventListener('click', openSwitcher);
   get('ide-status-model').addEventListener('click', openSwitcher);
   get('ide-model-search').addEventListener('input', renderSwitcherList);
+  const syncPriceButtons = () => {
+    const fBtn = get('ide-filter-free');
+    const bBtn = get('ide-filter-budget5');
+    if (fBtn) {
+      fBtn.setAttribute('aria-pressed', String(ideState.priceMode === 'free'));
+      fBtn.classList.toggle('active', ideState.priceMode === 'free');
+    }
+    if (bBtn) {
+      bBtn.setAttribute('aria-pressed', String(ideState.priceMode === 'budget5'));
+      bBtn.classList.toggle('active', ideState.priceMode === 'budget5');
+    }
+  };
+  get('ide-filter-free')?.addEventListener('click', () => {
+    ideState.priceMode = ideState.priceMode === 'free' ? 'all' : 'free';
+    syncPriceButtons();
+    renderSwitcherList();
+  });
+  get('ide-filter-budget5')?.addEventListener('click', () => {
+    ideState.priceMode = ideState.priceMode === 'budget5' ? 'all' : 'budget5';
+    syncPriceButtons();
+    renderSwitcherList();
+  });
+  document.querySelectorAll('[data-prov-filter]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.provFilter || '';
+      ideState.provFilter = ideState.provFilter === target ? '' : target;
+      document.querySelectorAll('[data-prov-filter]').forEach(b => {
+        const active = b.dataset.provFilter === ideState.provFilter;
+        b.setAttribute('aria-pressed', String(active));
+        b.classList.toggle('active', active);
+      });
+      renderSwitcherList();
+    });
+  });
   get('ide-ai-refresh-models').addEventListener('click', () => loadUnifiedModels(true));
   get('ide-pin-model').addEventListener('click', () => {
     const prov = selectedProviderObj();
@@ -1066,7 +1361,7 @@ function wireEvents() {
 
   get('ide-ai-form').addEventListener('submit', sendAiPrompt);
   get('ide-ai-input').addEventListener('keydown', event => {
-    if (event.ctrlKey && event.key === 'Enter') {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
       get('ide-ai-form').requestSubmit();
     }
@@ -1107,6 +1402,16 @@ function wireEvents() {
   });
 
   window.addEventListener('agenthub:models-updated', () => loadUnifiedModels(true));
+  window.addEventListener('agenthub:themechange', () => {
+    if (ideState.xterm) ideState.xterm.options.theme = xtermTheme();
+  });
+  window.addEventListener('agenthub:run-term-cmd', event => {
+    const cmd = event.detail?.command;
+    if (!cmd) return;
+    const term = get('ide-terminal');
+    if (term.hidden) toggleTerminal();
+    setTimeout(() => runCommand(cmd), 120);
+  });
 }
 
 async function initIde() {
@@ -1116,6 +1421,7 @@ async function initIde() {
   renderAiChat();
   await Promise.all([loadWorkspaces(), loadUnifiedModels(false), loadHarnessInfo(), refreshSelfPanel()]);
   await renderTree();
+  startPtySession().catch(() => {});
 }
 
 window.addEventListener('agenthub:viewchange', event => {
