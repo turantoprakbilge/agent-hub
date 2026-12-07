@@ -1,8 +1,28 @@
 # Agent Hub Studio
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-34d399.svg?style=flat-square)](LICENSE)
+[![Release](https://img.shields.io/badge/Release-v0.1.0-0ea5e9.svg?style=flat-square)](https://github.com/turantoprakbilge/agent-hub/releases/tag/v0.1.0)
+[![Live Showcase](https://img.shields.io/badge/Showcase-GitHub%20Pages-111827.svg?style=flat-square)](https://turantoprakbilge.github.io/agent-hub/)
+[![Node.js](https://img.shields.io/badge/Node.js-24+-339933.svg?style=flat-square)](https://nodejs.org/)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2011%20Local--First-0078D6.svg?style=flat-square)](#quick-start)
+
 **A local-first, self-evolving AI IDE, multi-provider router, and Kaggle-grade agent harness workstation.**
 
+> **Zero cloud lock-in. Zero plaintext `.env` sprawl. Zero AI slop.**  
+> Explore the interactive [**Live Showcase →**](https://turantoprakbilge.github.io/agent-hub/)
+
 Built for engineers who already pay for multiple AI subscriptions and gateways (ChatGPT/Codex, Google Gemini/Antigravity, OpenRouter, Vercel AI Gateway, Claude, Grok, Groq) and want **one fast desktop workspace** where models switch instantaneously, agents share live MCP tools, and the environment itself can inspect, test, checkpoint, and upgrade its own codebase.
+
+<p align="center">
+  <img src="docs/assets/agent-hub-ide-dark.png" alt="Agent Hub Studio — Obsidian Dark AI IDE with Unified Switcher, Integrated Terminal, and Self-Control" width="100%">
+</p>
+
+<details>
+<summary>View Swiss Light Mode Screenshot</summary>
+<p align="center">
+  <img src="docs/assets/agent-hub-ide-light.png" alt="Agent Hub Studio — Swiss Paper Light Mode" width="100%">
+</p>
+</details>
 
 ---
 
