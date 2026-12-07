@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent Hub Studio — Self-Evolving Local AI IDE & Harness Workstation</title>
+  <meta name="description" content="Unify Codex, Gemini, OpenRouter, Vercel, MCP servers, Kaggle harnesses, and self-evolving local control in one crisp desktop workspace.">
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --surface: #12151e;
+      --surface-2: #181c28;
+      --border: #232938;
+      --text: #f3f5f8;
+      --muted: #939cad;
+      --accent: #34d399;
+      --accent-ink: #062116;
+      --code-bg: #080a0f;
+      --str: #6ee7b7;
+      --kw: #93c5fd;
+      color-scheme: dark;
+      font: 16px/1.6 'Segoe UI Variable', 'Inter', system-ui, sans-serif;
+    }
+    :root[data-theme='light'] {
+      --bg: #f8f9fb;
+      --surface: #ffffff;
+      --surface-2: #f0f2f7;
+      --border: #dfe3ed;
+      --text: #0f172a;
+      --muted: #586174;
+      --accent: #0f7644;
+      --accent-ink: #ffffff;
+      --code-bg: #f3f5fa;
+      --str: #0f7644;
+      --kw: #2563eb;
+      color-scheme: light;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); }
+    a { color: inherit; text-decoration: none; }
+    .wrap { width: 100%; max-width: min(1280px, 100%); margin: 0 auto; padding-inline: clamp(16px, 3vw, 36px); }
+    header { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg), transparent 10%); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); }
+    nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 14px; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 750; letter-spacing: -.02em; }
+    .mark { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-size: .78rem; font-weight: 850; }
+    .links { display: flex; gap: 22px; font-size: .9rem; font-weight: 550; color: var(--muted); }
+    .links a:hover { color: var(--text); }
+    .actions { display: flex; align-items: center; gap: 8px; }
+    .btn, button { display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px; border-radius: 8px; border: 1px solid transparent; font: inherit; font-size: .88rem; font-weight: 600; cursor: pointer; background: var(--accent); color: var(--accent-ink); }
+    .btn.ghost, button.ghost { background: var(--surface-2); color: var(--text); border-color: var(--border); }
+    .btn:hover, button:hover { filter: brightness(.93); }
+    main { padding-block: clamp(32px, 5vw, 68px) 80px; }
+    .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: clamp(24px, 4vw, 56px); align-items: center; }
+    .kicker { font-size: .8rem; font-weight: 650; color: var(--accent); letter-spacing: .04em; text-transform: uppercase; margin-bottom: 10px; display: block; }
+    h1 { margin: 0; font-size: clamp(2.1rem, 4.2vw, 3.4rem); line-height: 1.08; letter-spacing: -.04em; }
+    .lead { margin: 16px 0 24px; color: var(--muted); font-size: 1.03rem; max-width: 54ch; }
+    .cta-row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .terminal-card { border-radius: 12px; border: 1px solid var(--border); background: var(--code-bg); overflow: hidden; }
+    .t-bar { display: flex; justify-content: space-between; align-items: center; padding: 9px 14px; border-bottom: 1px solid var(--border); background: var(--surface); font-size: .78rem; color: var(--muted); }
+    .t-tabs { display: flex; gap: 6px; }
+    .t-tab { padding: 3px 9px; border-radius: 6px; font-size: .76rem; background: transparent; border: 1px solid transparent; color: var(--muted); cursor: pointer; }
+    .t-tab[aria-selected='true'] { background: var(--surface-2); color: var(--text); border-color: var(--border); }
+    .t-body { padding: 16px; font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: .8rem; line-height: 1.65; min-height: 230px; white-space: pre-wrap; }
+    .strip { margin-top: 44px; padding: 16px 20px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+    .strip-title { font-size: .78rem; font-weight: 650; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+    .logos { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; }
+    .logo-chip { display: inline-flex; align-items: center; gap: 7px; font-size: .86rem; font-weight: 600; }
+    section { margin-top: 64px; }
+    h2 { margin: 0 0 8px; font-size: clamp(1.45rem, 2.6vw, 2rem); letter-spacing: -.03em; }
+    .sub { margin: 0 0 24px; color: var(--muted); max-width: 66ch; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+    .card { padding: 22px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); }
+    .card h3 { margin: 0 0 8px; font-size: 1.05rem; }
+    .card p { margin: 0; color: var(--muted); font-size: .92rem; }
+    .prob-tag { display: inline-block; font-size: .74rem; font-weight: 650; color: var(--accent); margin-bottom: 8px; }
+    pre.cmd { margin: 12px 0 0; padding: 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--code-bg); font-family: ui-monospace, Consolas, monospace; font-size: .84rem; overflow-x: auto; }
+    footer { border-top: 1px solid var(--border); padding-block: 26px; color: var(--muted); font-size: .86rem; }
+    .foot { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+    @media (max-width: 920px) { .hero { grid-template-columns: 1fr; } .links { display: none; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <nav aria-label="Primary">
+        <a class="brand" href="#"><span class="mark">AH</span><span>Agent Hub Studio</span></a>
+        <div class="links">
+          <a href="#problems" data-i="nav_prob">Problems Solved</a>
+          <a href="#self-control" data-i="nav_self">Self-Evolution</a>
+          <a href="#quickstart" data-i="nav_quick">Quick Start</a>
+          <a href="https://github.com/turantoprakbilge/agent-hub" target="_blank" rel="noreferrer">GitHub ↗</a>
+        </div>
+        <div class="actions">
+          <button type="button" id="lang-btn" class="ghost">EN / TR</button>
+          <button type="button" id="theme-btn" class="ghost" title="Toggle theme">☀</button>
+          <a class="btn" href="https://github.com/turantoprakbilge/agent-hub" target="_blank" rel="noreferrer" data-i="cta_repo">View Repo ↗</a>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero" style="margin-top:0">
+      <div>
+        <span class="kicker" data-i="kicker">Local-First AI Engineering Workstation</span>
+        <h1 data-i="h1">One Workspace. Every Model. Self-Evolving Control.</h1>
+        <p class="lead" data-i="lead">Stop switching across six disconnected CLI tools, browser tabs, and plaintext API files. Agent Hub brings Codex OAuth, Google Gemini/Antigravity, OpenRouter, Vercel AI Gateway, Kaggle harnesses, and 8 MCP servers into a single desktop IDE that can inspect, test, checkpoint, and upgrade itself.</p>
+        <div class="cta-row">
+          <a class="btn" href="#quickstart" data-i="cta_start">Run Locally</a>
+          <a class="btn ghost" href="#problems" data-i="cta_why">Why It Exists</a>
+        </div>
+      </div>
+
+      <div class="terminal-card">
+        <div class="t-bar">
+          <div class="t-tabs" role="tablist">
+            <button type="button" class="t-tab" role="tab" aria-selected="true" data-pane="self">Self-Control</button>
+            <button type="button" class="t-tab" role="tab" aria-selected="false" data-pane="harness">Kaggle Harness</button>
+            <button type="button" class="t-tab" role="tab" aria-selected="false" data-pane="switch">Model Switcher</button>
+          </div>
+          <span>127.0.0.1:9178</span>
+        </div>
+        <div class="t-body" id="preview-pane"></div>
+      </div>
+    </section>
+
+    <section class="strip" style="margin-top:42px">
+      <span class="strip-title" data-i="strip">Native Integrations</span>
+      <div class="logos">
+        <span class="logo-chip"><svg viewBox="0 0 24 24" width="16" height="16"><path fill="#10a37f" d="M12 2.2c2.1 0 4 1.1 4.9 2.9 2-.3 4 .6 5 2.4 1 1.8.8 4-.5 5.6 1 1.7.8 3.9-.4 5.4-1.2 1.6-3.3 2.2-5.2 1.6-.9 1.7-2.8 2.7-4.8 2.7-2.1 0-4-1.1-4.9-2.9-2 .3-4-.6-5-2.4-1-1.8-.8-4 .5-5.6-1-1.7-.8-3.9.4-5.4 1.2-1.6 3.3-2.2 5.2-1.6C8.1 3.2 10 2.2 12 2.2Z"/></svg>OpenAI / Codex</span>
+        <span class="logo-chip"><svg viewBox="0 0 24 24" width="16" height="16"><path fill="#4285f4" d="M12 2c.7 4.7 4.3 8.3 9 9-4.7.7-8.3 4.3-9 9-.7-4.7-4.3-8.3-9-9 4.7-.7 8.3-4.3 9-9Z"/></svg>Gemini / Antigravity</span>
+        <span class="logo-chip"><svg viewBox="0 0 24 24" width="16" height="16"><path fill="#d97757" d="M14.1 4h2.8L22 20h-2.9l-1.1-3.3h-4.9L12 20H9.2L14.1 4Z"/></svg>Claude</span>
+        <span class="logo-chip"><svg viewBox="0 0 24 24" width="16" height="16"><path fill="none" stroke="#8b7dff" stroke-width="2.2" d="M4 12a3 3 0 1 1 6 0 3 3 0 0 1-6 0Zm11-6a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0Zm0 12a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0ZM9.5 10.6l5.9-3.6m-5.9 6.4 5.9 3.6"/></svg>OpenRouter</span>
+        <span class="logo-chip"><svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M12 3.5 22 20.5H2L12 3.5Z"/></svg>Vercel AI Gateway</span>
+        <span class="logo-chip"><svg viewBox="0 0 24 24" width="16" height="16"><path fill="#20beff" d="M6 3v18h3v-6.2l6.2 6.2H19l-7.2-7.3L18.5 3h-3.9L9 9.1V3H6Z"/></svg>Kaggle MCP</span>
+        <span class="logo-chip"><svg viewBox="0 0 24 24" width="16" height="16"><path fill="#34d399" d="M13.5 2.5 5 13h6l-1.5 8.5L19 10.5h-6l.5-8Z"/></svg>Hermes PLE</span>
+      </div>
+    </section>
+
+    <section id="problems">
+      <h2 data-i="prob_h2">Four Real Bottlenecks Agent Hub Eliminates</h2>
+      <p class="sub" data-i="prob_sub">Designed around real daily engineering friction — zero ornamental fluff.</p>
+      <div class="grid-2">
+        <article class="card">
+          <span class="prob-tag" data-i="p1_tag">Problem 01 · Fragmentation</span>
+          <h3 data-i="p1_h3">Subscription & Gateway Silos</h3>
+          <p data-i="p1_p">Developers juggle Codex CLI, Antigravity CLI, OpenRouter, Vercel credits, and direct API keys in separate shells. Agent Hub lets you switch any provider with Ctrl+K inside the same editor & context.</p>
+        </article>
+        <article class="card">
+          <span class="prob-tag" data-i="p2_tag">Problem 02 · Weak Scaffolds</span>
+          <h3 data-i="p2_h3">Raw Models Fail Without Harnesses</h3>
+          <p data-i="p2_p">Kaggle PLE &amp; SWE competitions proved that scaffolding is half the score. Built-in code-graph discovery (get_code_neighbors), Ripgrep, context compaction, and test gates raise task accuracy dramatically.</p>
+        </article>
+        <article class="card">
+          <span class="prob-tag" data-i="p3_tag">Problem 03 · Tool Sprawl & Risk</span>
+          <h3 data-i="p3_h3">Invisible MCPs & Plaintext Keys</h3>
+          <p data-i="p3_p">Inspect live tool schemas, run test probes across Sequential Thinking, Memory, Filesystem, Context7, Fetch, Playwright, and Kaggle MCP — while keys stay encrypted inside Windows DPAPI.</p>
+        </article>
+        <article class="card" id="self-control">
+          <span class="prob-tag" data-i="p4_tag">Problem 04 · Passive Tooling</span>
+          <h3 data-i="p4_h3">An IDE That Evolves Safely</h3>
+          <p data-i="p4_p">Use `/test`, `/checkpoint`, `/rollback`, `/reload` in chat or `hub ...` in the terminal — or let the agent patch Agent Hub itself behind an automated syntax/test gate and instant Git rollback.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="quickstart">
+      <h2 data-i="quick_h2">Clone & Launch in Seconds</h2>
+      <p class="sub" data-i="quick_sub">Runs locally on Windows with Node 24, strict localhost session auth, and desktop PWA install.</p>
+      <pre class="cmd">git clone https://github.com/turantoprakbilge/agent-hub.git
+cd agent-hub
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Start-Agent-Hub.ps1</pre>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot">
+      <span>Agent Hub Studio · MIT License</span>
+      <span>127.0.0.1 Local-First · GitHub: turantoprakbilge/agent-hub</span>
+    </div>
+  </footer>
+
+  <script>
+    const panes = {
+      self: [
+        'PS C:\\Users\\turan\\AgentHub> hub status',
+        '{ "branch": "main", "dirtyCount": 0, "lastTest": "4/4 suites passed" }',
+        '',
+        'PS C:\\Users\\turan\\AgentHub> /test',
+        '✓ chat-stream (4/4) · ✓ ide · ✓ harness (29 MCP) · ✓ self-control',
+        '',
+        'PS C:\\Users\\turan\\AgentHub> hub checkpoint "add csv preview tab"',
+        '✓ Checkpoint committed (HEAD) · Ready for safe hot-reload.'
+      ].join('\n'),
+      harness: [
+        '[Kaggle SWE Harness · Skill: Code Graph]',
+        'Step 1/10 -> sequentialthinking("Map server.mjs & ide.mjs entrypoints")',
+        'Step 2/10 -> get_code_neighbors("ide.mjs") ✓ 11ms (20 definitions)',
+        'Step 3/10 -> read_file("ide.mjs", 180, 260)',
+        'Step 4/10 -> edit_file("ide.mjs") + run_command("node ide.test.mjs") ✓',
+        'Step 5/10 -> submit_patch(verify="all suites green") ✓ Done'
+      ].join('\n'),
+      switch: [
+        'Ctrl+K · Active Workspace Providers (9 Connected / Ready):',
+        '  ● Codex CLI (ChatGPT OAuth)     12 models · gpt-6.2-sol',
+        '  ● Google Antigravity (OAuth)     4 models · gemini-4-hydrogen-high',
+        '  ● OpenRouter                   438 models · Claude / GPT / DeepSeek',
+        '  ● Vercel AI Gateway            328 models · Credits API verified',
+        '  ○ Google / OpenAI / xAI / Groq   Windows DPAPI Vault encrypted'
+      ].join('\n')
+    };
+
+    const copy = {
+      en: {
+        nav_prob: 'Problems Solved', nav_self: 'Self-Evolution', nav_quick: 'Quick Start', cta_repo: 'View Repo ↗',
+        kicker: 'Local-First AI Engineering Workstation',
+        h1: 'One Workspace. Every Model. Self-Evolving Control.',
+        lead: 'Stop switching across six disconnected CLI tools, browser tabs, and plaintext API files. Agent Hub brings Codex OAuth, Google Gemini/Antigravity, OpenRouter, Vercel AI Gateway, Kaggle harnesses, and 8 MCP servers into a single desktop IDE that can inspect, test, checkpoint, and upgrade itself.',
+        cta_start: 'Run Locally', cta_why: 'Why It Exists', strip: 'Native Integrations',
+        prob_h2: 'Four Real Bottlenecks Agent Hub Eliminates',
+        prob_sub: 'Designed around real daily engineering friction — zero ornamental fluff.',
+        p1_tag: 'Problem 01 · Fragmentation', p1_h3: 'Subscription & Gateway Silos', p1_p: 'Developers juggle Codex CLI, Antigravity CLI, OpenRouter, Vercel credits, and direct API keys in separate shells. Agent Hub lets you switch any provider with Ctrl+K inside the same editor & context.',
+        p2_tag: 'Problem 02 · Weak Scaffolds', p2_h3: 'Raw Models Fail Without Harnesses', p2_p: 'Kaggle PLE & SWE competitions proved that scaffolding is half the score. Built-in code-graph discovery (get_code_neighbors), Ripgrep, context compaction, and test gates raise task accuracy dramatically.',
+        p3_tag: 'Problem 03 · Tool Sprawl & Risk', p3_h3: 'Invisible MCPs & Plaintext Keys', p3_p: 'Inspect live tool schemas, run test probes across Sequential Thinking, Memory, Filesystem, Context7, Fetch, Playwright, and Kaggle MCP — while keys stay encrypted inside Windows DPAPI.',
+        p4_tag: 'Problem 04 · Passive Tooling', p4_h3: 'An IDE That Evolves Safely', p4_p: 'Use /test, /checkpoint, /rollback, /reload in chat or hub ... in the terminal — or let the agent patch Agent Hub itself behind an automated syntax/test gate and instant Git rollback.',
+        quick_h2: 'Clone & Launch in Seconds', quick_sub: 'Runs locally on Windows with Node 24, strict localhost session auth, and desktop PWA install.'
+      },
+      tr: {
+        nav_prob: 'Çözdüğü Sorunlar', nav_self: 'Öz-Yönetim', nav_quick: 'Kurulum', cta_repo: 'GitHub’a Git ↗',
+        kicker: 'Yerel Öncelikli AI Mühendislik İstasyonu',
+        h1: 'Tek Çalışma Alanı. Tüm Modeller. Kendi Kendini Yöneten IDE.',
+        lead: 'Altı farklı terminal, tarayıcı sekmesi ve düz metin API dosyaları arasında kaybolmayın. Agent Hub; Codex OAuth, Gemini/Antigravity, OpenRouter, Vercel Gateway, Kaggle harness motorlarını ve 8 MCP sunucusunu kendini test edip geliştirebilen tek masaüstü IDE’de birleştirir.',
+        cta_start: 'Yerelde Çalıştır', cta_why: 'Neden Var?', strip: 'Doğrudan Entegrasyonlar',
+        prob_h2: 'Agent Hub’ın Çözdüğü 4 Temel Mühendislik Sorunu',
+        prob_sub: 'Süslü şablonlar değil, gerçek geliştirici iş akışı problemleri için tasarlandı.',
+        p1_tag: 'Sorun 01 · Dağınıklık', p1_h3: 'Abonelik ve Gateway Parçalanması', p1_p: 'Codex CLI, Antigravity CLI, OpenRouter ve Vercel kredileri ayrı araçlara dağılmıştı. Agent Hub içinde tek tuşla (Ctrl+K) aynı editör bağlamıyla model değiştirirsiniz.',
+        p2_tag: 'Sorun 02 · Zayıf Harness', p2_h3: 'Saf Model Tek Başına Yetersizdir', p2_p: 'Kaggle PLE ve SWE yarışmaları başarının yarısının harness mimarisi olduğunu gösterdi. get_code_neighbors, Ripgrep, bağlam sıkıştırma ve doğrulama kapıları yerleşik gelir.',
+        p3_tag: 'Sorun 03 · Araç ve Anahtar Riski', p3_h3: 'Görünmez MCP’ler ve Açık Anahtarlar', p3_p: 'Sequential Thinking, Memory, Filesystem, Context7, Fetch, Playwright ve Kaggle MCP araçlarını tek ekrandan test edin; API anahtarları Windows DPAPI kasasında şifreli kalsın.',
+        p4_tag: 'Sorun 04 · Pasif Araçlar', p4_h3: 'Kendi Kendini Geliştiren IDE', p4_p: 'Sohbette /test, /checkpoint, /rollback, /reload veya terminalde hub komutlarıyla uygulamayı yönetin; ajan kendi kodunu düzenleyip test kapısından geçirebilir.',
+        quick_h2: 'Saniyeler İçinde Kur ve Başlat', quick_sub: 'Windows üzerinde yerel Node 24, sıkı localhost oturum güvenliği ve masaüstü PWA desteğiyle çalışır.'
+      }
+    };
+
+    const preview = document.getElementById('preview-pane');
+    document.querySelectorAll('.t-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.t-tab').forEach(b => b.setAttribute('aria-selected', 'false'));
+        btn.setAttribute('aria-selected', 'true');
+        preview.textContent = panes[btn.dataset.pane];
+      });
+    });
+    preview.textContent = panes.self;
+
+    let lang = localStorage.getItem('ah-docs-lang') || 'en';
+    let theme = localStorage.getItem('ah-docs-theme') || 'dark';
+    function setTheme(t) {
+      theme = t === 'light' ? 'light' : 'dark';
+      localStorage.setItem('ah-docs-theme', theme);
+      document.documentElement.dataset.theme = theme;
+      document.getElementById('theme-btn').textContent = theme === 'light' ? '☾' : '☀';
+    }
+    function setLang(l) {
+      lang = l === 'tr' ? 'tr' : 'en';
+      localStorage.setItem('ah-docs-lang', lang);
+      document.documentElement.lang = lang;
+      const d = copy[lang];
+      document.querySelectorAll('[data-i]').forEach(el => {
+        const k = el.getAttribute('data-i');
+        if (d[k]) el.textContent = d[k];
+      });
+      document.getElementById('lang-btn').textContent = lang === 'en' ? 'EN / TR' : 'TR / EN';
+    }
+    setTheme(theme);
+    setLang(lang);
+    document.getElementById('theme-btn').addEventListener('click', () => setTheme(theme === 'light' ? 'dark' : 'light'));
+    document.getElementById('lang-btn').addEventListener('click', () => setLang(lang === 'en' ? 'tr' : 'en'));
+  </script>
+</body>
+</html>

@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10101a">
+  <meta name="agent-hub-session" content="%%SESSION%%">
+  <title>Agent Hub Studio</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+  <link rel="icon" type="image/x-icon" href="/agent-hub.ico">
+  <link rel="apple-touch-icon" href="/icon-512.png">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/studio.css">
+  <link rel="stylesheet" href="/ide.css">
+  <script type="module" src="/app.js"></script>
+  <script type="module" src="/studio.js"></script>
+  <script type="module" src="/ide.js"></script>
+  <script type="module" src="/tools.js"></script>
+</head>
+<body class="ide-mode">
+  <header>
+    <a class="brand" href="#workspace"><img class="brand-logo" src="/icon-192.png" alt="" width="34" height="34"><span>Agent Hub<span class="brand-detail">Studio</span></span></a>
+    <nav aria-label="Bölümler"><a href="#workspace" aria-current="page" data-i18n="nav_workspace">Workspace IDE</a><a href="#tools" data-i18n="nav_tools">Araçlar &amp; MCP</a><a href="#agents" data-i18n="nav_agents">Ajanlar</a><a href="#playground" data-i18n="nav_playground">Playground</a><a href="#discover" data-i18n="nav_discover">Keşfet</a><a href="#accounts" data-i18n="nav_accounts">Hesaplar</a></nav>
+    <div class="header-right">
+      <div class="hdr-controls">
+        <button id="lang-toggle" type="button" class="ghost hdr-pill" title="Dil / Language">TR / EN</button>
+        <button id="theme-toggle" type="button" class="ghost hdr-pill" title="Tema değiştir">☀</button>
+      </div>
+      <button id="install-app" class="ghost" hidden data-i18n="install_app">↓ Uygulama olarak yükle</button>
+      <span class="local" data-i18n="local_ws">● Yerel çalışma alanı</span>
+    </div>
+  </header>
+  <main class="ide-full">
+    <section id="workspace" data-view="workspace" aria-labelledby="ide-heading">
+      <h1 id="ide-heading" class="sr-only">Workspace AI IDE</h1>
+      <div id="ide-shell" class="ide-shell">
+        <div class="ide-activity" aria-label="IDE Kenar Çubuğu">
+          <button type="button" id="ide-act-explorer" class="act-btn active" title="Dosya Gezgini (Ctrl+B)" aria-pressed="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6Z"/></svg></button>
+          <button type="button" id="ide-act-search" class="act-btn" title="Hızlı Dosya Aç (Ctrl+P)"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+          <button type="button" id="ide-act-term" class="act-btn active" title="Terminal (Ctrl+`)" aria-pressed="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 17 6-5-6-5M12 19h8"/></svg></button>
+          <button type="button" id="ide-act-ai" class="act-btn active" title="AI Asistan (Ctrl+L)" aria-pressed="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 14.5 8.5 20 11l-5.5 2.5L12 19l-2.5-5.5L4 11l5.5-2.5L12 3Z"/></svg></button>
+          <button type="button" id="ide-act-self" class="act-btn" title="Öz-Yönetim & Evrim Kontrolü (Self-Control)" aria-pressed="false"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 4 6v6c0 5 3.4 9.3 8 10 4.6-.7 8-5 8-10V6l-8-4Z"/><path d="m9 12 2 2 4-4"/></svg></button>
+          <div class="act-spacer"></div>
+          <a class="act-link" href="#tools" title="Araçlar, MCP ve Harness Yönetimi"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9l-3.8 3.8Z"/></svg></a>
+          <a class="act-link" href="#agents" title="Yerel Ajanlar"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01"/></svg></a>
+          <a class="act-link" href="#discover" title="Benchmark ve Haberler"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18M8 15v-4M13 15V7M18 15v-6"/></svg></a>
+          <a class="act-link" href="#accounts" title="Hesaplar ve API Anahtarları"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9m-3 3 2 2m-4 0 2 2"/></svg></a>
+        </div>
+        <div id="ide-self-pop" class="ide-self-pop" hidden>
+          <div class="card-head">
+            <strong class="brand-title-row">Öz-Yönetim &amp; Self-Evolve</strong>
+            <button type="button" id="ide-self-close" class="ghost small">✕</button>
+          </div>
+          <p id="ide-self-meta" class="ide-meta">Durum okunuyor…</p>
+          <div class="buttons">
+            <button type="button" id="ide-self-mode" class="small">AgentHub Öz-Yönetim Modu</button>
+            <button type="button" id="ide-self-test" class="ghost small">Testleri Çalıştır</button>
+            <button type="button" id="ide-self-ckpt" class="ghost small">Checkpoint</button>
+            <button type="button" id="ide-self-rollback" class="ghost small danger">Geri Al</button>
+            <button type="button" id="ide-self-reload" class="ghost small">Yeniden Başlat</button>
+          </div>
+          <pre id="ide-self-log" class="tools-pre">Komutlar: terminalde `hub status | test | checkpoint | rollback | reload`, sohbette `/status | /test | /diff | /checkpoint | /rollback | /reload`</pre>
+        </div>
+        <aside id="ide-explorer" class="ide-sidebar" aria-label="Çalışma alanı dosyaları">
+          <div class="ide-side-head">
+            <select id="ide-ws-select" aria-label="Çalışma alanı klasörü"></select>
+            <button type="button" id="ide-new-file" class="ghost small" title="Yeni dosya">+F</button>
+            <button type="button" id="ide-new-dir" class="ghost small" title="Yeni klasör">+K</button>
+            <button type="button" id="ide-refresh-tree" class="ghost small" title="Dosya ağacını yenile">↻</button>
+          </div>
+          <div class="ide-quick-wrap"><input id="ide-quick-open" type="search" placeholder="Dosya ara… (Ctrl+P)" aria-label="Dosya ara"></div>
+          <div id="ide-tree" class="ide-tree"></div>
+        </aside>
+        <div class="ide-center">
+          <div class="ide-tabbar">
+            <div id="ide-tabs" class="ide-tabs" role="tablist" aria-label="Açık dosyalar"></div>
+            <div class="ide-tab-actions">
+              <span id="ide-cursor-info" class="ide-meta"></span>
+              <button type="button" id="ide-ask-selection" class="ghost small" disabled data-i18n="ide_ask">AI’a Sor ✦</button>
+              <button type="button" id="ide-save" class="small" disabled data-i18n="ide_save">Kaydet</button>
+            </div>
+          </div>
+          <div class="ide-editor-box">
+            <div id="ide-welcome" class="ide-welcome">
+              <div class="ide-welcome-card">
+                <h2 data-i18n="ide_welcome_title">Agent Hub AI IDE</h2>
+                <p data-i18n="ide_welcome_desc">Soldan proje klasörünü ve dosyanı seç, sağdaki hızlı değiştiriciden Gemini, Codex, OpenRouter veya Vercel modeline geçip kod yaz.</p>
+                <div class="ide-shortcuts">
+                  <div><span>Model Değiştir (Gemini / Codex / API)</span><kbd>Ctrl+K</kbd></div>
+                  <div><span>Hızlı Dosya Aç</span><kbd>Ctrl+P</kbd></div>
+                  <div><span>Dosyayı Kaydet</span><kbd>Ctrl+S</kbd></div>
+                  <div><span>AI Asistana Odaklan</span><kbd>Ctrl+L</kbd></div>
+                  <div><span>Terminali Aç / Kapat</span><kbd>Ctrl+`</kbd></div>
+                </div>
+              </div>
+            </div>
+            <div id="ide-code-area" class="ide-code-area" hidden>
+              <div id="ide-gutter" class="ide-gutter" aria-hidden="true"></div>
+              <textarea id="ide-editor" class="ide-editor" spellcheck="false" wrap="off" aria-label="Kod düzenleyici"></textarea>
+            </div>
+          </div>
+          <div id="ide-terminal" class="ide-terminal">
+            <div class="ide-term-head">
+              <span>TERMINAL</span>
+              <code id="ide-term-cwd"></code>
+              <button type="button" class="ghost small" data-cmd="Get-ChildItem">dir</button>
+              <button type="button" class="ghost small" data-cmd="git status">git status</button>
+              <button type="button" id="ide-term-clear" class="ghost small" data-i18n="ide_term_clear">Temizle</button>
+              <button type="button" id="ide-term-hide" class="ghost small" title="Terminali gizle">✕</button>
+            </div>
+            <pre id="ide-term-out" class="ide-term-out" aria-live="polite"></pre>
+            <form id="ide-term-form" class="ide-term-form">
+              <span aria-hidden="true">PS&gt;</span>
+              <input id="ide-term-in" type="text" placeholder="Komut çalıştır (örn: node -v, ls, pytest)…" data-i18n-ph="ide_term_ph" aria-label="Terminal komutu" autocomplete="off">
+              <button type="submit" class="small" data-i18n="ide_term_run">Çalıştır</button>
+            </form>
+          </div>
+        </div>
+        <aside id="ide-ai-panel" class="ide-ai" aria-label="AI Kodlama Asistanı">
+          <div class="ide-ai-head">
+            <div class="ide-ai-top">
+              <strong data-i18n="ide_ai_title">AI Asistan</strong>
+              <select id="ide-ai-mode" aria-label="Çalışma modu">
+                <option value="ask" data-i18n="ide_mode_ask">Soru / Analiz</option>
+                <option value="edit" data-i18n="ide_mode_edit">Düzenle / Ajan</option>
+              </select>
+              <button type="button" id="ide-ai-new" class="ghost small" title="Yeni sohbet">＋</button>
+              <button type="button" id="ide-ai-refresh-models" class="ghost small" title="Modelleri yenile">↻</button>
+            </div>
+            <div class="ide-switcher">
+              <button type="button" id="ide-model-pill" class="ide-model-pill" title="Model değiştir (Ctrl+K)">
+                <span id="ide-model-logo" class="pill-logo" aria-hidden="true"></span>
+                <span id="ide-model-badge" class="pill-badge">OAuth</span>
+                <span id="ide-model-label" class="ide-model-label">Modeller yükleniyor…</span>
+                <span aria-hidden="true">▾</span>
+              </button>
+              <button type="button" id="ide-pin-model" class="ghost small" title="Hızlı geçişe sabitle">☆</button>
+            </div>
+            <div id="ide-quick-chips" class="ide-chips" aria-label="Hızlı model geçişi"></div>
+            <div class="ide-harness-bar">
+              <select id="ide-harness-engine" aria-label="Agent harness motoru">
+                <option value="direct" data-i18n="ide_engine_direct">Hızlı / Doğrudan</option>
+                <option value="agent-hub-harness" data-i18n="ide_engine_swe">Kaggle SWE Harness (Tool Loop)</option>
+                <option value="hermes-ple" data-i18n="ide_engine_hermes">Hermes Agent (PLE #1)</option>
+                <option value="pi-ple" data-i18n="ide_engine_pi">Pi Agent (PLE Ref)</option>
+              </select>
+              <select id="ide-skill-select" aria-label="Kaggle skill profili"></select>
+              <button type="button" id="ide-mcp-btn" class="ghost small" title="MCP sunucuları ve harness araçları">MCP (…)</button>
+            </div>
+          </div>
+          <div id="ide-mcp-pop" class="ide-mcp-pop" hidden>
+            <div class="ide-mcp-head">
+              <strong>Kaggle Harness &amp; MCP Sunucuları</strong>
+              <a href="#tools">Tam yönetici ↗</a>
+              <button type="button" id="ide-mcp-close" class="ghost small">✕</button>
+            </div>
+            <div id="ide-harness-badges" class="ide-harness-badges"></div>
+            <div id="ide-mcp-list" class="ide-mcp-list"></div>
+          </div>
+          <div id="ide-switcher-pop" class="ide-switcher-pop" hidden>
+            <input id="ide-model-search" type="search" placeholder="Sağlayıcı veya model ara… (gemini, codex, vercel, openrouter…)" aria-label="Model ara">
+            <div id="ide-model-list" class="ide-model-list" role="listbox"></div>
+            <div class="ide-switcher-foot">
+              <span>API anahtarları DPAPI kasasından okunur</span>
+              <a href="#accounts">Hesaplar &amp; Anahtarlar ↗</a>
+            </div>
+          </div>
+          <div class="ide-ai-context">
+            <label class="ide-check"><input type="checkbox" id="ide-attach-file" checked><span id="ide-ctx-label">Aktif dosya yok</span></label>
+            <span id="ide-auth-hint" class="ide-meta"></span>
+          </div>
+          <div id="ide-chat-log" class="ide-chat-log" role="log" aria-label="AI yanıtları"></div>
+          <form id="ide-ai-form" class="ide-ai-form">
+            <textarea id="ide-ai-input" rows="3" placeholder="Kod yaz, açık dosyayı sor veya düzenle… (Ctrl+Enter)" data-i18n-ph="ide_ai_ph" aria-label="AI istemi" required></textarea>
+            <div class="ide-ai-actions">
+              <small id="ide-ai-status" data-i18n="ide_ready">Hazır</small>
+              <button type="button" id="ide-ai-stop" class="ghost small" hidden data-i18n="ide_stop">Durdur</button>
+              <button type="submit" id="ide-ai-send" class="small" data-i18n="ide_send">Gönder ↗</button>
+            </div>
+          </form>
+        </aside>
+        <div class="ide-statusbar" aria-label="Durum çubuğu">
+          <div class="ide-statusbar-group">
+            <span id="ide-status-ws">AgentHub</span>
+            <span id="ide-status-file" data-i18n="ide_no_file">Dosya açık değil</span>
+            <button type="button" id="ide-status-self" class="ide-status-btn" title="Öz-Yönetim Kontrol Paneli">Self-Control</button>
+          </div>
+          <div class="ide-statusbar-group">
+            <button type="button" id="ide-status-model" class="ide-status-btn" title="Model değiştir (Ctrl+K)">Model yükleniyor…</button>
+            <button type="button" id="ide-status-term" class="ide-status-btn" title="Terminal (Ctrl+`)">Terminal</button>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section id="tools" data-view="tools" hidden aria-labelledby="tools-heading">
+      <div class="section-title">
+        <div>
+          <h1 id="tools-heading" data-i18n="tools_heading">Araçlar, MCP Sunucuları &amp; Harness Yöneticisi</h1>
+          <p id="tools-summary">Kurulu harness motorları, MCP sunucuları ve yerel CLI araçları yükleniyor…</p>
+        </div>
+        <div class="buttons">
+          <button type="button" id="tools-probe-all" data-i18n="tools_probe_all">⚡ Tüm MCP’leri Tara</button>
+          <button type="button" id="tools-refresh" class="ghost" data-i18n="refresh">↻ Yenile</button>
+        </div>
+      </div>
+      <div class="toolbar">
+        <label class="search"><span aria-hidden="true">⌕</span><input id="tools-search" type="search" placeholder="Harness, MCP sunucusu, araç veya CLI ara…" data-i18n-ph="tools_search_ph" aria-label="Araç ara"></label>
+      </div>
+
+      <h3 class="subhead" data-i18n="tools_h_engines">Kaggle Harness Motorları &amp; Skill Profilleri</h3>
+      <div id="tools-engines-grid" class="provider-grid"></div>
+
+      <h3 class="subhead" data-i18n="tools_h_mcp">MCP Sunucuları ve Canlı Araçlar</h3>
+      <div id="tools-mcp-grid" class="provider-grid"></div>
+
+      <div id="mcp-inspector" class="card key-card" hidden>
+        <div class="card-head">
+          <h3 id="mcp-insp-title">MCP Araç Müfettişi</h3>
+          <button type="button" id="mcp-insp-close" class="ghost small">✕</button>
+        </div>
+        <p id="mcp-insp-desc"></p>
+        <div class="inspector-grid">
+          <div>
+            <small class="ide-meta">Parametre Şeması</small>
+            <pre id="mcp-insp-schema" class="tools-pre"></pre>
+          </div>
+          <div>
+            <small class="ide-meta">Test Argümanları (JSON)</small>
+            <textarea id="mcp-insp-args" rows="5" class="tools-textarea"></textarea>
+            <div class="buttons mt-sm"><button type="button" id="mcp-insp-run">Aracı Çalıştır ↗</button></div>
+            <pre id="mcp-insp-result" class="tools-pre mt-sm"></pre>
+          </div>
+        </div>
+      </div>
+
+      <div class="card account-list mt-md">
+        <h3 data-i18n="tools_h_custom">Özel Yerel MCP Sunucusu Ekle (Stdio)</h3>
+        <p>Kendi veya yeni indirdiğin bir yerel MCP sunucusunu Agent Hub’a bağla.</p>
+        <form id="add-mcp-form" class="custom-mcp-form">
+          <input id="custom-mcp-name" placeholder="Sunucu adı (örn: sqlite-mcp)" required>
+          <input id="custom-mcp-cmd" placeholder="Komut / Yol (örn: npx veya exe yolu)" required>
+          <input id="custom-mcp-args" placeholder="Argümanlar (örn: -y @modelcontextprotocol/server-sqlite db.sqlite)">
+          <input id="custom-mcp-desc" placeholder="Kısa açıklama">
+          <button type="submit">MCP Ekle</button>
+        </form>
+      </div>
+
+      <h3 class="subhead" data-i18n="tools_h_core">Yerleşik Kaggle SWE &amp; Code-Graph Araçları</h3>
+      <div id="tools-core-grid" class="provider-grid"></div>
+      <div class="card account-list mt-md">
+        <h3>Code-Graph Komşuluk Testi (get_code_neighbors)</h3>
+        <form id="neighbors-form" class="key-form mt-sm">
+          <input id="neighbors-target" value="ide.mjs" placeholder="Dosya yolu veya sembol (örn: ide.mjs veya listModels)" required>
+          <button type="submit">İncele</button>
+        </form>
+        <pre id="neighbors-out" class="tools-pre mt-sm"></pre>
+      </div>
+
+      <h3 class="subhead" data-i18n="tools_h_cli">Yüklü Yerel CLI ve İkili Dosya Envanteri</h3>
+      <ul id="tools-cli-list" class="cli-list"></ul>
+
+      <div class="card account-list mt-md">
+        <div class="card-head">
+          <h3 data-i18n="tools_h_mem">Kalıcı Harness Hafızası (Memory MCP)</h3>
+          <button type="button" id="tools-memory-refresh" class="ghost small" data-i18n="tools_mem_read">↻ Hafızayı Oku</button>
+        </div>
+        <pre id="tools-memory-out" class="tools-pre mt-sm">Hafıza grafını görmek için "Hafızayı Oku" butonuna bas.</pre>
+      </div>
+    </section>
+    <section class="overview" data-view="agents" aria-labelledby="overview-title">
+      <div class="overview-content"><h1 id="overview-title"><span data-i18n="hero_title_1">Ajanların.</span><br><em data-i18n="hero_title_2">Tek bir yerde.</em></h1><p id="status-summary">Durum kontrol ediliyor…</p><div class="overview-actions"><button id="resume" hidden>Son açılana dön ↗</button><a class="outline-link" href="#playground" data-i18n="hero_try_model">Model dene ↗</a><a class="outline-link" href="#discover" data-i18n="hero_benchmarks">Benchmark’lar ↗</a></div></div>
+      <div class="overview-graphic" aria-hidden="true"><div class="orb-ring ring-three"></div><div class="orb-ring ring-two"></div><div class="orb-ring ring-one"></div><div class="orb-core">AH</div><span class="orb-dot orb-dot-one"></span><span class="orb-dot orb-dot-two"></span><span class="orb-dot orb-dot-three"></span></div>
+    </section>
+    <section id="agents" data-view="agents" aria-labelledby="agents-title">
+      <div class="section-title"><h2 id="agents-title" data-i18n="agents_heading">Ajanlar</h2><button id="refresh" class="ghost" data-i18n="refresh">↻ Yenile</button></div>
+      <div class="toolbar"><label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Ajan ara" data-i18n-ph="search_agents" aria-label="Ajan ara"><kbd>/</kbd></label><button id="favorites" class="ghost" aria-pressed="false" data-i18n="favorites">☆ Favoriler</button></div>
+      <div id="agent-grid" class="grid"></div><p id="empty" hidden data-i18n="empty_agents">Aramana uyan ajan yok.</p>
+    </section>
+    <section id="playground" data-view="playground" hidden aria-labelledby="playground-heading">
+      <div class="section-title"><div><h1 id="playground-heading" data-i18n="pg_heading">Playground</h1><p data-i18n="pg_desc">Bir sağlayıcı ve model seçip yeni bir sohbet başlat.</p></div><div class="buttons"><button id="export-chat" class="ghost" disabled data-i18n="pg_export">↓ Dışa aktar</button><button id="new-chat" class="ghost" data-i18n="pg_new">＋ Yeni sohbet</button></div></div>
+      <div class="workbench">
+        <aside class="card model-panel" aria-label="Model ve geçmiş">
+          <label for="provider-select" data-i18n="pg_provider">Sağlayıcı</label>
+          <select id="provider-select">
+            <option value="codex-cli">Codex CLI (ChatGPT OAuth)</option>
+            <option value="agy-cli">Antigravity / Gemini (OAuth)</option>
+            <option value="openrouter">OpenRouter</option>
+            <option value="vercel">Vercel AI Gateway</option>
+            <option value="openai">OpenAI API</option>
+            <option value="google">Google Gemini API</option>
+            <option value="xai">xAI Grok API</option>
+            <option value="groq">Groq API</option>
+          </select>
+          <label for="model-filter" data-i18n="pg_filter">Model ara</label><input id="model-filter" type="search" placeholder="Model ara" data-i18n-ph="pg_filter" aria-label="Model ara">
+          <label for="model-select" data-i18n="pg_model">Model</label><select id="model-select" aria-describedby="model-detail" disabled><option>Modeller yükleniyor…</option></select><p id="model-detail"></p>
+          <a class="outline-link" href="#accounts">Anahtar ve kullanım ↗</a>
+          <div class="history-block"><h3>Yerel geçmiş</h3><div id="chat-history"></div></div>
+        </aside>
+        <div class="card chat-panel">
+          <div id="chat-messages" class="chat-messages" role="log" aria-label="Sohbet mesajları"></div>
+          <div id="prompt-starters" class="buttons"><button type="button" class="ghost" data-prompt="Bir fikri net bir çalışma planına dönüştürmeme yardım et.">Plan oluştur</button><button type="button" class="ghost" data-prompt="Aşağıdaki konuyu artıları, eksileri ve açık sorularıyla karşılaştır:">Karşılaştır</button><button type="button" class="ghost" data-prompt="Aşağıdaki metni kısa ve anlaşılır Türkçe ile özetle:">Özetle</button></div>
+          <form id="chat-form" class="composer"><textarea id="chat-prompt" placeholder="Bir mesaj yaz…" aria-label="Mesaj" rows="3" maxlength="16000" required></textarea><div class="composer-actions"><small id="chat-status" aria-live="polite">Ctrl + Enter ile gönder</small><button type="button" id="stop-chat" class="ghost" hidden data-i18n="pg_stop">Durdur</button><button type="submit" id="send-chat" data-i18n="pg_send">Gönder ↗</button></div></form>
+        </div>
+      </div>
+    </section>
+    <section id="discover" data-view="discover" hidden aria-labelledby="discover-heading">
+      <div class="section-title"><div><h1 id="discover-heading" data-i18n="disc_heading">Keşfet</h1><p data-i18n="disc_desc">Canlı AI haberlerini ve çoklu benchmark sıralamalarını takip et.</p></div><button id="refresh-news" class="ghost" data-i18n="disc_refresh">↻ Tümünü yenile</button></div>
+      <div class="discover-grid">
+        <div class="card rankings">
+          <div class="card-head"><div><h2 data-i18n="disc_rankings">AI Sıralamaları ve Karma Ortalama</h2><p id="bench-status">Kaynaklar taranıyor…</p></div></div>
+          <div id="bench-tabs" class="buttons" role="tablist" aria-label="Benchmark kaynakları"></div>
+          <div id="benchmarks" class="benchmark-list"></div>
+          <div id="benchmark-links" class="buttons bench-links"></div>
+        </div>
+        <div class="card news-panel">
+          <div class="card-head"><div><h2 data-i18n="disc_news">AI haberleri</h2><p id="news-status">Güncel başlıkları yükle.</p></div></div>
+          <div id="news-filters" class="buttons" aria-label="Haber kaynakları"></div>
+          <ol id="news-feed" class="news-feed"></ol>
+        </div>
+      </div>
+    </section>
+    <section id="accounts" data-view="accounts" hidden aria-labelledby="accounts-heading">
+      <div class="section-title"><div><h2 id="accounts-heading" data-i18n="acc_heading">Hesaplar, abonelikler ve API anahtarları</h2><p data-i18n="acc_desc">Oturumlarını kontrol et, DPAPI kasasında API anahtarlarını yönet ve bakiyeni doğrula.</p></div><button id="refresh-accounts" class="ghost" data-i18n="acc_check">↻ Oturumları kontrol et</button></div>
+      <div class="provider-grid">
+        <article class="card"><div class="card-head"><h3 class="brand-title-row" id="codex-card-title">ChatGPT / Codex</h3><span class="status" id="codex-state">Kontrol ediliyor</span></div><div class="buttons"><button data-action="codex-login">Codex girişi</button><a target="_blank" rel="noreferrer" href="https://chatgpt.com/codex/settings/usage">Kullanım ↗</a><a target="_blank" rel="noreferrer" href="https://chatgpt.com/#settings/Account">Plan ↗</a></div></article>
+        <article class="card"><div class="card-head"><h3 class="brand-title-row" id="agy-card-title">Google Antigravity</h3><span class="status" id="antigravity-state">Kontrol ediliyor</span></div><div class="buttons"><button data-action="agy-login">Antigravity girişi</button><a target="_blank" rel="noreferrer" href="https://antigravity.google.com/settings">Ayarlar ↗</a><a target="_blank" rel="noreferrer" href="https://one.google.com/">Google AI planı ↗</a></div></article>
+      </div>
+      <h3 class="subhead" data-i18n="acc_keys_title">API Anahtarı Yönetimi (Windows DPAPI Şifreli)</h3>
+      <div id="api-keys-grid" class="provider-grid api-connections"></div>
+      <div class="card account-list"><h3>Kaydettiğin hesap etiketleri</h3><p>Etiketler bu bilgisayarda saklanır. Hesaba bağlantı, ajanın veya sağlayıcının giriş ekranında tamamlanır.</p><p>Birden çok Google hesabı için AionUi’de Antigravity’yi açıp hangi hesapla çalışacağını seç.</p>
+        <form id="add-account"><input id="account-label" maxlength="100" placeholder="Hesap adı veya e-posta" aria-label="Hesap adı veya e-posta" required><select id="account-plan" aria-label="Abonelik planı"><option>Google AI Pro</option><option>Google AI Ultra</option><option>Antigravity Free</option><option>ChatGPT / Codex</option></select><button type="submit">Ekle</button></form><ul id="saved-accounts"></ul>
+      </div>
+    </section>
+  </main>
+  <div id="feedback" role="status" aria-live="polite" hidden></div>
+  <template id="agent-template"><article class="card agent"><div class="card-head"><span class="agent-icon" aria-hidden="true"></span><button class="star" aria-pressed="false">☆</button></div><h3></h3><p></p><span class="status"></span><div class="buttons"><button class="open">Aç ↗</button><button class="connect ghost">Codex bağla</button></div></article></template>
+</body>
+</html>

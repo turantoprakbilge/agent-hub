@@ -1,0 +1,18 @@
+# Local runtimes, credentials, and encrypted state (NEVER commit)
+runtime/
+*.dpapi
+accounts.json
+mcp-state.json
+mcp-custom.json
+
+# Archives, packages, and local preview databases
+*.tar.gz
+*.zip
+*.sqlite
+*.sqlite-*
+node_modules/
+website/.preview-membership.sqlite*
+website/dist/
+.playwright-mcp/
+.openai/
+*.log
